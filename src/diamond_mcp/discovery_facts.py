@@ -153,13 +153,59 @@ def extract_facts(source, file):
         # Comments are not executable declarations. Retain offsets and annotation strings.
         source=re.sub(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\n]*)',
             lambda match:match[1] if match[1] else re.sub(r'[^\n]',' ',match[0]),source)
-        entity=re.search(r'@Entity(?:\s*\([^)]*\))?[\s\S]{0,1000}?\bclass\s+(\w+)',source)
-        table=re.search(r'@Table\s*\([^)]*\bname\s*=\s*"([\w.]+)"',source)
-        if entity and table:
-            add('orm_entity',entity[1],source.count('\n',0,entity.start())+1,table=table[1],framework='jpa')
-            pattern=r'@Column\s*\([^)]*\bname\s*=\s*"([\w.]+)"[^)]*\)(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:(?:private|public|protected|final|static)\s+)*[\w<>?\[\]]+\s+(\w+)'
-            for match in re.finditer(pattern,source):
-                add('orm_column',match[2],source.count('\n',0,match.start())+1,table=table[1],entity=entity[1],column=match[1],framework='jpa')
+        # Attribute each column to its declaring entity. A file may contain
+        # more than one synthetic or nested entity declaration, and duplicate
+        # field names must not be collapsed onto the first entity found.
+        entity_starts=[match.start() for match in re.finditer(r'@Entity\b',source)]
+        pattern=r'@Column\s*\([^)]*\bname\s*=\s*"([\w.]+)"[^)]*\)(?:\s*@\w+(?:\([^)]*\))?)*\s*(?:(?:private|public|protected|final|static)\s+)*[\w<>?\[\]]+\s+(\w+)'
+        for index,start in enumerate(entity_starts):
+            end=entity_starts[index+1] if index+1<len(entity_starts) else len(source)
+            segment=source[start:end]
+            entity=re.search(r'@Entity(?:\s*\([^)]*\))?[\s\S]{0,1000}?\bclass\s+(\w+)',segment)
+            if not entity:
+                continue
+            declaration=segment[:entity.end()]
+            table=re.search(r'@Table\s*\([^)]*\bname\s*=\s*"([\w.]+)"',declaration)
+            if not table:
+                # Support the equally common table annotation before entity.
+                lookback=source[max(0,start-500):start]
+                tables=list(re.finditer(r'@Table\s*\([^)]*\bname\s*=\s*"([\w.]+)"',lookback))
+                if tables and not re.search(r'\bclass\s+\w+',lookback[tables[-1].end():]):
+                    table=tables[-1]
+            if not table:
+                continue
+            add('orm_entity',entity[1],source.count('\n',0,start)+1,table=table[1],framework='jpa')
+            body_start=start+entity.end()
+            opening=source.find('{',body_start,end)
+            if opening<0:
+                continue
+            depth=0
+            body_end=end
+            quote=None
+            escaped=False
+            for position in range(opening,end):
+                char=source[position]
+                if quote:
+                    if escaped:
+                        escaped=False
+                    elif char=='\\':
+                        escaped=True
+                    elif char==quote:
+                        quote=None
+                    continue
+                if char in ('"',"'"):
+                    quote=char
+                elif char=='{':
+                    depth+=1
+                elif char=='}':
+                    depth-=1
+                    if depth==0:
+                        body_end=position
+                        break
+            body=source[opening:body_end]
+            for match in re.finditer(pattern,body):
+                add('orm_column',match[2],source.count('\n',0,opening+match.start())+1,
+                    table=table[1],entity=entity[1],column=match[1],framework='jpa')
     elif suffix in ('.html','.htm'):
         from html.parser import HTMLParser
         from urllib.parse import urlsplit
@@ -249,7 +295,7 @@ def evidence_for_facts(facts):
         items.append(dict(id='fact-'+hashlib.sha256(identity.encode()).hexdigest()[:24], name=fact['name'],
             kind=fact['kind'],file=fact['file'],line=fact['line'],end_line=fact['line'],
             description=description[:1800],declaration='observed_fact',extractor=VERSION,extractor_version='1',
-            search_text=description,entity=fact.get('table',''),
+            search_text=description,entity=fact.get('entity') or fact.get('table',''),
             **{key:fact[key] for key in ('function','role') if key in fact}))
     return [minimize_index_evidence(item) for item in items]
 
