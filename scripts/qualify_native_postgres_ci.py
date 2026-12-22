@@ -20,6 +20,7 @@ from xml.etree import ElementTree as ET
 import psycopg
 from psycopg import sql
 from sqlalchemy.engine import URL
+from qualify_native_postgres_bootstrap import require_development_push
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ("pgvector/pgvector:0.8.7-pg16-bookworm@sha256:"
@@ -159,8 +160,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-disposable-ci", required=True, action="store_true")
     args = parser.parse_args()
-    if os.environ.get("GITHUB_ACTIONS") != "true" or sys.platform != "linux":
-        raise ValueError("This qualification is limited to the designated public Linux CI runner")
+    require_development_push(os.environ, sys.platform)
     suffix = secrets.token_hex(6)
     container = "originspan-native-" + suffix
     database = "originspan_bench_" + suffix
