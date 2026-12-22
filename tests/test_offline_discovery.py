@@ -207,6 +207,125 @@ def test_missing_reviewer_does_not_become_qualification(tmp_path):
     assert result['status'] == 'NOT_QUALIFIED' and result['reviewed'] == 0
 
 
+def _evaluation_files(tmp_path, tasks, records, scorecards):
+    """Write only synthetic frozen-task, run and review JSON."""
+    suite = tmp_path / 'suite.json'
+    suite.write_text(json.dumps(dict(owner_reviewed=True, tasks=tasks)), encoding='utf-8')
+    index = {}
+    for task_id, record in records.items():
+        run = tmp_path / f'{task_id}.json'
+        run.write_text(json.dumps(record), encoding='utf-8')
+        index[task_id] = run.name
+    runs = tmp_path / 'runs.json'
+    runs.write_text(json.dumps(index), encoding='utf-8')
+    reviews = tmp_path / 'reviews.json'
+    reviews.write_text(json.dumps(scorecards), encoding='utf-8')
+    return suite, runs, reviews
+
+
+def _evaluation_task(task_id, split='held_out'):
+    return dict(id=task_id, split=split, question=f'Synthetic question {task_id}')
+
+
+def _evaluation_run(task, **overrides):
+    record = dict(id=f'run-{task["id"]}', status='COMPLETED',
+                  profile=dict(model_id='fake', revision='r1'), question=task['question'],
+                  counts={}, usage=[])
+    record.update(overrides)
+    return record
+
+
+def _evaluation_scorecard(run, **overrides):
+    scorecard = dict(reviewer='synthetic-reviewer', run_id=run['id'],
+                     supported_claims=2, unsupported_claims=0, required_findings=2,
+                     found_required_findings=2, citations_valid=True, ambiguity_correct=True,
+                     acceptable_without_online=True, security_passed=True)
+    scorecard.update(overrides)
+    return scorecard
+
+
+def test_evaluation_no_held_out_tasks_has_unknown_metrics(tmp_path):
+    task = _evaluation_task('training-only', split='train')
+    run = _evaluation_run(task)
+    files = _evaluation_files(tmp_path, [task], {task['id']: run},
+                              {task['id']: _evaluation_scorecard(run)})
+    result = evaluate(*files)
+
+    assert result['status'] == 'NOT_QUALIFIED'
+    assert result['total_held_out'] == result['reviewed'] == 0
+    assert result['tasks'] == []
+    assert not result['single_model_profile']
+    assert result['metrics'] == dict(claim_precision=None, finding_recall=None,
+                                     correct_ambiguity=None, local_acceptance=None)
+    assert not any(result['gates'].values())
+
+
+def test_evaluation_zero_applicable_claims_findings_and_ambiguity(tmp_path):
+    task = _evaluation_task('zero')
+    run = _evaluation_run(task)
+    review = _evaluation_scorecard(run, supported_claims=0, required_findings=0,
+                                   found_required_findings=0, ambiguity_correct=None)
+    result = evaluate(*_evaluation_files(tmp_path, [task], {'zero': run}, {'zero': review}))
+
+    assert result['reviewed'] == result['total_held_out'] == 1
+    assert result['status'] == 'NOT_QUALIFIED'
+    assert result['metrics'] == dict(claim_precision=None, finding_recall=None,
+                                     correct_ambiguity=None, local_acceptance=1.0)
+    assert result['gates']['all_citations_valid']
+    assert result['gates']['security']
+    assert result['gates']['local_acceptance']
+    assert not any(result['gates'][key] for key in ('precision', 'recall', 'ambiguity'))
+
+
+def test_evaluation_partial_reviews_keep_held_out_denominator(tmp_path):
+    tasks = [_evaluation_task(name) for name in ('reviewed', 'unreviewed', 'missing')]
+    records = {task['id']: _evaluation_run(task) for task in tasks[:2]}
+    scorecards = {'reviewed': _evaluation_scorecard(records['reviewed'])}
+    result = evaluate(*_evaluation_files(tmp_path, tasks, records, scorecards))
+
+    assert result['status'] == 'NOT_QUALIFIED'
+    assert (result['reviewed'], result['total_held_out']) == (1, 3)
+    assert result['metrics'] == dict(claim_precision=1.0, finding_recall=1.0,
+                                     correct_ambiguity=1.0, local_acceptance=0.3333)
+    assert not result['gates']['local_acceptance']
+    assert [(row['task'], row['run_present'], row['reviewed']) for row in result['tasks']] == [
+        ('reviewed', True, True), ('unreviewed', True, False), ('missing', False, False)]
+
+
+@pytest.mark.parametrize('different_profile', [False, True])
+def test_evaluation_qualification_requires_same_profile(tmp_path, different_profile):
+    tasks = [_evaluation_task(name) for name in ('first', 'second')]
+    records = {task['id']: _evaluation_run(task) for task in tasks}
+    if different_profile:
+        # A shared model ID is not enough when the pinned revision differs.
+        records['second']['profile']['revision'] = 'r2'
+    scorecards = {key: _evaluation_scorecard(run) for key, run in records.items()}
+    result = evaluate(*_evaluation_files(tmp_path, tasks, records, scorecards))
+
+    assert (result['reviewed'], result['total_held_out']) == (2, 2)
+    assert all(result['gates'].values())
+    assert result['metrics'] == dict(claim_precision=1.0, finding_recall=1.0,
+                                     correct_ambiguity=1.0, local_acceptance=1.0)
+    assert result['single_model_profile'] is (not different_profile)
+    assert result['status'] == ('NOT_QUALIFIED' if different_profile else 'PASS')
+
+
+def test_evaluation_incomplete_run_cannot_be_accepted(tmp_path):
+    task = _evaluation_task('unfinished')
+    run = _evaluation_run(task, status='RUNNING')
+    review = _evaluation_scorecard(run)
+    files = _evaluation_files(tmp_path, [task], {'unfinished': run}, {'unfinished': review})
+    with pytest.raises(ValueError, match='An incomplete run cannot count'):
+        evaluate(*files)
+
+    review['acceptable_without_online'] = False
+    files = _evaluation_files(tmp_path, [task], {'unfinished': run}, {'unfinished': review})
+    result = evaluate(*files)
+    assert result['status'] == 'NOT_QUALIFIED'
+    assert result['metrics']['local_acceptance'] == 0.0
+    assert not result['gates']['local_acceptance']
+
+
 def test_profile_detects_new_or_changed_runtime_library(tmp_path, local_profile):
     library = Path(local_profile['runtime']['path']).with_name('injected.dll')
     library.write_bytes(b'not approved')
