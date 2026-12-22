@@ -239,18 +239,19 @@ def deployment_facts(source,file):
 
 
 def evidence_for_facts(facts):
+    from .evidence_projection import minimize_index_evidence, safe_text
     items=[]
     for fact in facts:
         if fact['kind'] in ('configured_address','config_consumer','service_declaration'):
             continue
         identity=json_identity(fact)
-        description='; '.join(str(k)+'='+str(v) for k,v in fact.items() if k not in ('file','line','status','extractor'))
+        description=safe_text('; '.join(str(k)+'='+str(v) for k,v in fact.items() if k not in ('file','line','status','extractor')),6000)
         items.append(dict(id='fact-'+hashlib.sha256(identity.encode()).hexdigest()[:24], name=fact['name'],
             kind=fact['kind'],file=fact['file'],line=fact['line'],end_line=fact['line'],
             description=description[:1800],declaration='observed_fact',extractor=VERSION,extractor_version='1',
             search_text=description,entity=fact.get('table',''),
             **{key:fact[key] for key in ('function','role') if key in fact}))
-    return items
+    return [minimize_index_evidence(item) for item in items]
 
 
 def json_identity(fact):

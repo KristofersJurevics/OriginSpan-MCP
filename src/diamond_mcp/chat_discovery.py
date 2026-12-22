@@ -6,6 +6,7 @@ import re
 from sqlalchemy import select,func
 from .catalog import chunks,units,files,tasks,jobs
 from .corpus import normalize
+from .evidence_projection import public_evidence
 from .discovery_dossier import facts_for,location
 
 TOPICS=('overview','architecture','fields','sql','flows','handoff','coverage')
@@ -24,7 +25,7 @@ def purpose(engine,project,app,analysis,limit=3,offset=0):
     rows.sort(key=lambda row:row['line'])
     # A chat overview needs opening prose, not README badge URLs, comments or a
     # partially cut Markdown table. Full documentation remains separately searchable.
-    first=rows[0] if rows else None
+    first=public_evidence(rows[0]) if rows else None
     text=first.get('description','') if first else ''
     text=re.sub(r'<!--[\s\S]*?-->','',text)
     text=re.sub(r'!\[[^\]]*\]\([^)]*\)','',text)
@@ -77,9 +78,13 @@ def field_page(engine,project,app,analysis,limit,offset):
             predicate=[scope,chunks.c.kind=='field_usage',chunks.c.alias==normalize(row['name'])]
             row['usage_count']=conn.execute(select(func.count()).select_from(chunks).where(*predicate)).scalar()
             row['usage_candidates']=[json.loads(raw) for raw in conn.execute(select(chunks.c.payload).where(*predicate).limit(2)).scalars()]
-    return [dict(id=row['id'],name=row['name'],entity=row.get('entity'),data_type=row.get('data_type'),
-                 kind=row['kind'],evidence=location(row),usage_count=row['usage_count'],
-                 usage_candidates=[location(use) for use in row['usage_candidates']]) for row in rows],count
+    values=[]
+    for row in rows:
+        safe=public_evidence(row)
+        values.append(dict(id=safe['id'],name=safe['name'],entity=safe.get('entity'),data_type=safe.get('data_type'),
+            kind=safe['kind'],evidence=location(safe),usage_count=row['usage_count'],
+            usage_candidates=[location(use) for use in row['usage_candidates']]))
+    return values,count
 
 
 def select_application(engine,actor,project,name):

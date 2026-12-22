@@ -12,6 +12,7 @@ import re
 import threading
 
 from .corpus import build_corpus, tokens, normalize
+from .evidence_projection import public_evidence
 from .embeddings import LocalEmbeddings, PROFILE
 from .sources import checked_path, copy_folder, extract_zip, public_github, redact
 from .store import Store, uid, now
@@ -187,6 +188,7 @@ class Engine:
             progress("Indexing schema, contract and document evidence")
             items, edges, gaps = build_corpus(snapshot, structural, check)
             for item in items:
+                item.pop('_symbol_identity', None)
                 item.update(application_id=app, analysis_id=analysis, snapshot=snapshot_info["content_sha256"])
             neural = dict(available=False, reason="No approved local embedding model configured", profile=None)
             if self.embeddings:
@@ -260,7 +262,7 @@ class Engine:
     def public_item(self, actor, project, app, item, excerpts=False):
         application = self.app(actor, project, app)
         # Definitions are approved metadata. Raw code excerpts are opt-in.
-        data = {k: v for k, v in item.items() if k not in {"search_text", "vector"}}
+        data = public_evidence(item)
         if excerpts:
             if not application["snippets"]:
                 raise PermissionError("Source excerpts are disabled for this application")

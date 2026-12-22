@@ -20,6 +20,7 @@ from .pipeline import Pipeline,EXTRACTION_VERSION
 from .retrieval import Retrieval
 from .corpus import normalize, tokens
 from .sources import redact
+from .evidence_projection import public_evidence
 
 
 class DiscoveryService(LegacyEngine):
@@ -132,7 +133,7 @@ class DiscoveryService(LegacyEngine):
         if not self.is_new(project,app,item["analysis_id"]):
             return super().public_item(actor,project,app,item,excerpts)
         application = self.app(actor,project,app)
-        result = {k:v for k,v in item.items() if k not in {"search_text","vector"}}
+        result = public_evidence(item)
         if excerpts:
             if not application["snippets"]:
                 raise PermissionError("Source excerpts are disabled for this application")
@@ -144,7 +145,7 @@ class DiscoveryService(LegacyEngine):
             with self.pipeline.blobs.path(digest).open(encoding="utf-8-sig",errors="replace") as stream:
                 for number,line in enumerate(stream,1):
                     if number >= start:
-                        lines.append(line[:1000])
+                        lines.append(redact(line)[:1000])
                     if number >= start+11:
                         break
             result["excerpt"] = redact("".join(lines))[:3000]
@@ -259,7 +260,8 @@ class DiscoveryService(LegacyEngine):
             seen.update(frontier)
             if not frontier:
                 break
-        return dict(nodes=self.catalog.get_chunks(project,app,analysis,list(seen),limit=200), edges=relations[:500],
+        nodes=self.catalog.get_chunks(project,app,analysis,list(seen),limit=200)
+        return dict(nodes=[self.public_item(actor,project,app,item) for item in nodes], edges=relations[:500],
                     truncated=len(seen)>=200,limitations=["Static bounded reachability, not guaranteed runtime impact"])
 
     def coverage(self, actor, project, app, analysis, limit=50, offset=0):

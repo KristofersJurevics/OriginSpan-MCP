@@ -15,6 +15,7 @@ import yaml
 from .discovery_facts import yaml_documents
 
 from .sources import redact, SECRET_NAME
+from .evidence_projection import minimize_index_evidence, safe_text
 
 EXTRACTOR = "diamond-corpus-1"
 
@@ -38,21 +39,24 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
 
     def add(name, kind, file, line=1, description="", *, declaration="observed_fact", end_line=None,
             original_id=None, extra=None):
-        if not name or SECRET_NAME.search(name) or len(name) > 300:
+        if not isinstance(name, str) or not name or SECRET_NAME.search(name) or len(name) > 300:
             return None
         # Stable within content snapshot; IDs cannot accidentally cite a different source.
         location = f"{file}:{line}:{kind}:{name}:{(extra or {}).get('entity','')}"
+        if (extra or {}).get("_symbol_identity"):
+            location += ":" + extra["_symbol_identity"]
         id_ = "ev-" + hashlib.sha256(location.encode()).hexdigest()[:24]
         if id_ in seen:
             return id_
         seen.add(id_)
         description = redact(description)[:6000]
+        display_name = safe_text(name, 300)
         if file not in source_hashes:
             source_hashes[file] = hashlib.sha256((root/file).read_bytes()).hexdigest()
-        item = dict(id=id_, name=redact(name), kind=kind, file=file, line=line,
+        item = dict(id=id_, name=display_name, kind=kind, file=file, line=line,
             end_line=end_line or line, description=description, declaration=declaration,
             extractor=EXTRACTOR, extractor_version="1", source_sha256=source_hashes[file],
-            search_text=" ".join([name, " ".join(tokens(name)), file, kind, description]),
+            search_text=" ".join([display_name, " ".join(tokens(display_name)), redact(file), kind, description]),
             **(extra or {}))
         items.append(item)
         if original_id:
@@ -102,10 +106,15 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
                         gaps.append(f"{rel}: SCIP document {location} is absent from approved snapshot")
                         continue
                     symbol = occurrence["symbol"]
-                    id_ = add(symbol[-200:], "compiler_definition" if occurrence["definition"] else "compiler_reference",
-                        location, occurrence["line"], occurrence["documentation"], extra={"compiler_symbol": symbol, "index_file": rel})
+                    id_ = add(redact(symbol)[-200:], "compiler_definition" if occurrence["definition"] else "compiler_reference",
+                        location, occurrence["line"], occurrence["documentation"], extra={"compiler_symbol": safe_text(symbol,2000), "index_file": rel,
+                        "_symbol_identity": hashlib.sha256(symbol.encode()).hexdigest()})
                     if id_:
-                        compiler_symbols.setdefault(symbol, []).append((id_, occurrence["definition"]))
+                        key = (location,symbol) if symbol.startswith("local ") else symbol
+                        entries=compiler_symbols.setdefault(key, [])
+                        entry=(id_, occurrence["definition"])
+                        if entry not in entries:
+                            entries.append(entry)
                 gaps.append(f"{rel}: supplied SCIP occurrences; indexer provenance and freshness require review")
             except (ValueError, UnicodeError) as exc:
                 gaps.append(f"{rel}: SCIP metadata not analyzed: {exc}")
@@ -124,7 +133,7 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
                     if symbol_id:
                         identifiers = sorted({n.id for n in ast.walk(node) if isinstance(n, ast.Name)} |
                                              {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)})
-                        next(i for i in items if i["id"] == symbol_id)["search_text"] += " " + " ".join(identifiers)
+                        next(i for i in items if i["id"] == symbol_id)["search_text"] += " " + " ".join(redact(identifier) for identifier in identifiers)
                 if isinstance(node, ast.arg):
                     add(node.arg, "parameter", rel, node.lineno)
                 if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -161,7 +170,7 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
                 id_ = add(node["name"], "symbol_context", rel, line, comments)
                 if id_:
                     text = re.sub(r'"(?:\\.|[^"\\])*"', '""', context)
-                    next(i for i in items if i["id"] == id_)["search_text"] += " " + " ".join(tokens(text))
+                    next(i for i in items if i["id"] == id_)["search_text"] += " " + " ".join(tokens(redact(text)))
             # Explicit mappings only; unresolved naming strategies stay unresolved.
             pattern = r'@Column\s*\(\s*name\s*=\s*"([\w.]+)"[^)]*\)\s*(?:(?:private|public|protected|final|static)\s+)*(?:[\w<>?]+)\s+(\w+)'
             for match in re.finditer(pattern, source):
@@ -208,7 +217,7 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
                         if not isinstance(asset, dict) or not isinstance(asset.get("name"), str):
                             continue
                         add(asset["name"], "catalog_asset", rel, description=str(asset.get("description", "")),
-                            extra={"owner": str(asset.get("owner", ""))[:200], "terms": asset.get("terms", [])[:30]})
+                            extra={"owner": safe_text(asset.get("owner", ""),200), "terms": asset.get("terms", []) if isinstance(asset.get("terms"),list) else []})
                         for field in asset.get("fields", [])[:2000]:
                             if isinstance(field, dict) and isinstance(field.get("name"), str):
                                 add(field["name"], "catalog_field", rel, description=str(field.get("description", "")),
@@ -218,7 +227,8 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
                     for symbol in data.get("symbols", [])[:10000]:
                         if isinstance(symbol, dict) and isinstance(symbol.get("name"), str):
                             add(symbol["name"], "compiler_symbol", rel, description=str(symbol.get("documentation", "")),
-                                extra={"compiler_symbol": symbol.get("symbol"), "supplied_location": symbol.get("location")})
+                                extra={"compiler_symbol": safe_text(symbol.get("symbol"),2000), "supplied_location": symbol.get("location"),
+                                "_symbol_identity": hashlib.sha256(symbol["symbol"].encode()).hexdigest() if isinstance(symbol.get("symbol"),str) else None})
                     gaps.append(f"{rel}: supplied compiler/LSP metadata; no language server or build was executed")
                 else:
                     gaps.append(f"{rel}: generic configuration inventoried; values are not business definitions")
@@ -247,4 +257,4 @@ def build_corpus(root: Path, structural: dict, cancel=lambda: None):
         anchor = ids[0]
         for id_ in ids[1:]:
             relationships.append(dict(source=anchor, target=id_, type="CO_LOCATED", status="SOURCE_LOCATION"))
-    return items, relationships, sorted({redact(gap) for gap in gaps})
+    return [minimize_index_evidence(item) for item in items], relationships, sorted({redact(gap) for gap in gaps})

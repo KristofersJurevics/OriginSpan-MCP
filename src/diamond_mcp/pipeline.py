@@ -32,7 +32,7 @@ from .corpus import build_corpus, normalize
 from .sources import accepted, checked_path, redact, SKIP, SECRET_NAME
 from .structural import scan_application
 
-EXTRACTION_VERSION = "originspan-production-9-sql-metadata"
+EXTRACTION_VERSION = "originspan-production-10-evidence-projection-sql-metadata"
 MAX_PARSE_BYTES = int(getenv("DIAMOND_MAX_PARSE_BYTES", str(8 * 1024 * 1024)))
 
 
@@ -167,6 +167,7 @@ def _sql_metadata(sql):
 def parse_file(blob, relative, work_root):
     """Called in a parser process. Input is an immutable approved blob, not code to import."""
     from .sql_intelligence import analyze_sql, project_sql_analysis
+    from .evidence_projection import minimize_index_evidence, safe_text
     # Inherit the operator's private state-directory ACL. Python 3.13's Windows
     # mkdtemp(0700) ACL is incompatible with managed subprocess sandboxes.
     directory = Path(work_root) / ("parse-" + uuid.uuid4().hex)
@@ -179,22 +180,35 @@ def parse_file(blob, relative, work_root):
             local = directory / "Dockerfile"
         shutil.copyfile(blob, local)
         structural = scan_application(directory, trusted_root=Path(work_root), max_file_bytes=MAX_PARSE_BYTES)
-        evidence, relationships, gaps = build_corpus(directory, structural)
+        # The isolated SCIP path below owns supplied-index occurrences. Do not
+        # parse the same index again through the whole-snapshot corpus logic.
+        if local.suffix == ".scip":
+            evidence, relationships, gaps = [], [], list(structural["limitations"])
+        else:
+            evidence, relationships, gaps = build_corpus(directory, structural)
         content = local.read_text(encoding="utf-8-sig") if local.suffix != ".scip" else ""
         if local.suffix==".scip":
             from .scip import read_index
-            occurrences=read_index(local.read_bytes())
+            index_bytes=local.read_bytes()
+            occurrences=read_index(index_bytes)
+            index_digest=hashlib.sha256(index_bytes).hexdigest()
             definitions={}
             pending=[]
+            seen_occurrences=set()
             for occurrence in occurrences:
                 symbol=occurrence["symbol"]
                 key=(occurrence["file"],symbol) if symbol.startswith("local ") else symbol
                 id_=hash_id(relative,occurrence["file"],occurrence["line"],symbol,occurrence["definition"])[:30]
-                item=dict(id=id_,name=symbol[-200:],kind="compiler_definition" if occurrence["definition"] else "compiler_reference",
-                    file=local.name,line=1,end_line=1,description=redact(occurrence["documentation"]),declaration="supplied_index",
-                    extractor="scip",extractor_version=EXTRACTION_VERSION,search_text=symbol+" "+occurrence["documentation"],
-                    compiler_symbol=symbol,supplied_location={"file":occurrence["file"],"line":occurrence["line"]},
-                    source_sha256=hashlib.sha256(local.read_bytes()).hexdigest())
+                if id_ in seen_occurrences:
+                    continue  # identical supplied line-level occurrence, not another fact
+                seen_occurrences.add(id_)
+                display_symbol=redact(symbol)
+                documentation=safe_text(occurrence["documentation"],6000)
+                item=dict(id=id_,name=display_symbol[-200:],kind="compiler_definition" if occurrence["definition"] else "compiler_reference",
+                    file=local.name,line=1,end_line=1,description=documentation,declaration="supplied_index",
+                    extractor="scip",extractor_version=EXTRACTION_VERSION,search_text=display_symbol+" "+documentation,
+                    compiler_symbol=safe_text(symbol,2000),supplied_location={"file":occurrence["file"],"line":occurrence["line"]},
+                    _symbol_identity=hashlib.sha256(symbol.encode()).hexdigest(),source_sha256=index_digest)
                 evidence.append(item)
                 if occurrence["definition"]:definitions.setdefault(key,[]).append(id_)
                 else:pending.append((key,id_))
@@ -252,8 +266,14 @@ def parse_file(blob, relative, work_root):
         for item in evidence:
             old = item["id"]
             item["file"] = relative
-            item["id"] = "ev-" + hash_id(relative, item["line"], item["kind"], item["name"],item.get("entity",""),
-                json.dumps(item.get("supplied_location"),sort_keys=True) if item.get("supplied_location") else "")[:24]
+            identity = [relative, item["line"], item["kind"], item["name"],item.get("entity",""),
+                json.dumps(item.get("supplied_location"),sort_keys=True) if item.get("supplied_location") else ""]
+            # Redacted display labels and truncated symbols are not identities.
+            if item.get("_symbol_identity"):
+                identity.append(item["_symbol_identity"])
+            elif "[REDACTED]" in str(item["name"]) or "[REDACTED]" in str(item.get("entity","")):
+                identity.append(old)
+            item["id"] = "ev-" + hash_id(*identity)[:24]
             item["search_text"] = item["search_text"].replace(local.name, relative)
             id_map[old] = item["id"]
         seen={i["id"] for i in evidence}
@@ -306,7 +326,7 @@ def parse_file(blob, relative, work_root):
                 architecture.append(dict(type="CONFIGURED_ENDPOINT", name=match[1], file=relative,
                     line=content.count("\n",0,match.start())+1, status="CANDIDATE", route=match[3] or "/"))
         # Explicit source coverage; no automatic business label is asserted.
-        return dict(evidence=evidence, edges=relationships, gaps=[redact(g.replace(local.name, relative)) for g in gaps],
+        return dict(evidence=[minimize_index_evidence({k:v for k,v in item.items() if k != '_symbol_identity'}) for item in evidence], edges=relationships, gaps=[redact(g.replace(local.name, relative)) for g in gaps],
                     sql=sql_units, architecture=architecture, discovery=discovery, components=len(structural["components"]),
                     source_hash=hashlib.sha256(local.read_bytes()).hexdigest())
     finally:

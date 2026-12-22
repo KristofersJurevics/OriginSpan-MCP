@@ -7,12 +7,14 @@ import re
 from sqlalchemy import select, func, or_
 from .catalog import chunks, units, files
 from .sources import redact
+from .evidence_projection import public_evidence
 
 SECTIONS = ('purpose','apis','fields','orm','transformations','documentation','questions')
 
 
 def location(item):
-    return {'file': item['file'], 'line': item.get('line',1)}
+    safe=public_evidence(item)
+    return {'file': safe.get('file','[unavailable location]'), 'line': safe.get('line',1)}
 
 
 def facts_for(engine, project, app, analysis, ceiling=20000, kinds=None):
@@ -178,6 +180,8 @@ def section(engine,actor,project,app,analysis,name,limit=12,offset=0,_facts=None
             if not uses:
                 uses=[f for f in facts if f['kind']=='field_usage' and f['name'].casefold()==row['name'].casefold()]
                 usage_count=len(uses)
+            row=public_evidence(row)
+            uses=[public_evidence(u) for u in uses[:6]]
             values.append(dict(id=row['id'],name=row['name'],entity=row.get('entity'),kind=row['kind'],
                 data_type=row.get('data_type'),evidence=location(row),description=row.get('description','')[:400],
                 interpretation='UNRESOLVED_UNLESS_SUPPORTED_BY_DEFINITIONS',usage_count=usage_count,
@@ -190,7 +194,8 @@ def section(engine,actor,project,app,analysis,name,limit=12,offset=0,_facts=None
             total=conn.execute(select(func.count()).select_from(chunks).where(scope,predicate)).scalar()
             values=[json.loads(raw) for raw in conn.execute(select(chunks.c.payload).where(scope,predicate)
                     .order_by(chunks.c.file,chunks.c.id).limit(limit).offset(offset)).scalars()]
-        values=[dict(id=value['id'],name=value['name'],evidence=location(value),kind=value['kind']) for value in values]
+        values=[dict(id=value['id'],name=value['name'],evidence=location(value),kind=value['kind'])
+                for value in map(public_evidence,values)]
     elif name in ('purpose','documentation'):
         with engine.store.engine.connect() as conn:
             scope=engine.catalog.scope(chunks,project,app,analysis)
@@ -199,7 +204,7 @@ def section(engine,actor,project,app,analysis,name,limit=12,offset=0,_facts=None
             query=select(chunks.c.payload).where(scope,predicate).order_by(func.length(chunks.c.file),chunks.c.file,chunks.c.id).limit(limit).offset(offset)
             rows=[json.loads(raw) for raw in conn.execute(query).scalars()]
         values=[dict(id=row['id'],title=row['name'],evidence=location(row),definition=redact(row.get('description',''))[:1400],
-                     status='DOCUMENTED_CLAIM_NOT_RUNTIME_PROOF') for row in rows]
+                     status='DOCUMENTED_CLAIM_NOT_RUNTIME_PROOF') for row in map(public_evidence,rows)]
     elif name=='questions':
         values=[dict(question='Which application fields map to approved C360 concepts?',status='HUMAN_REVIEW_REQUIRED'),
                 dict(question='Which unfamiliar abbreviations need dictionary or owner confirmation?',status='UNRESOLVED'),
