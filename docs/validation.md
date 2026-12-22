@@ -89,3 +89,13 @@ executed outcome files override them for Codanna. Other competitors require thei
 own isolated runtimes/services or approved language-server setups; they remain
 unmeasured, not scored as failures. The broader comparative release gate remains
 open. See release-status.md for additional qualifications.
+
+
+## Portable source paths
+
+Coverage uses stable logical paths relative to the approved source root, with
+forward slashes, while preserving spaces and Unicode in nested names (for
+example, `nested dir/café/résumé module.py`). The regression test runs in the
+Ubuntu and Windows CI matrix. macOS is not currently in that matrix, so its
+path handling is untested rather than claimed as supported. This does not
+expand trusted-root or link handling.
