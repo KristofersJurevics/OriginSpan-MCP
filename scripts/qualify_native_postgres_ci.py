@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -156,6 +157,58 @@ def assert_profile(receipt, revision):
     print("Scoped exact connection profile verified; small synthetic samples only, not an SLA.", flush=True)
 
 
+def assert_ann_research(receipt, revision):
+    if receipt.get("revision") != revision or receipt.get("repeat_count") != 5:
+        raise ValueError("Missing exact revision ANN research receipt")
+    cases = receipt.get("cases", [])
+    if len(cases) != 2 or {(c["target_rows"], c["dimensions"]) for c in cases} != {(1000, 32), (1000, 384)}:
+        raise ValueError("Unexpected ANN research scope")
+    measured = 0
+    for case in cases:
+        if (case["predicate_matches"] != 1000 or case["all_scope_rows"] != 2016
+                or case["scope_exact_unchanged"] is not True
+                or not 0 < case["index_bytes"] <= 64 * 1024**2
+                or not math.isfinite(case["build_ms"]) or case["build_ms"] < 0):
+            raise ValueError("Scoped ANN research membership or index receipt invalid")
+        research = case["research"]
+        plans = {}
+        for mode in ("force_custom_plan", "force_generic_plan"):
+            selected = research[mode]["selected_snapshot_index"]
+            if type(selected) is not bool:
+                raise ValueError("Prepared plan selection not evidenced")
+            plans[mode] = selected
+        for limit in ("10", "50"):
+            sample = research[limit]
+            selected = sample["forced_probe_index"]
+            if type(selected) is not bool or type(sample["default_plan_index"]) is not bool:
+                raise ValueError("Missing default/diagnostic index selection")
+            recalls = sample["ann_recall_samples"]
+            if selected:
+                if (len(recalls) != 6 or any(not isinstance(v, (int, float))
+                        or not math.isfinite(v) or not 0 <= v <= 1 for v in recalls)
+                        or not isinstance(sample["first_query_ms"], (int, float))
+                        or not math.isfinite(sample["first_query_ms"])
+                        or sample["warm_query_ms"]["samples"] != 5):
+                    raise ValueError("ANN index selected but measured recall/timing evidence incomplete")
+                measured += 1
+            elif recalls or sample["first_query_ms"] is not None or sample["warm_query_ms"] is not None:
+                raise ValueError("Non-ANN plan was incorrectly labeled measured ANN")
+            print(json.dumps({"synthetic_ann_rows": 1000, "dimensions": case["dimensions"],
+                              "limit": int(limit), "build_ms": case["build_ms"],
+                              "index_bytes": case["index_bytes"], "index_tuple_estimate": case["estimated_index_tuples"],
+                              "predicate_membership": case["predicate_matches"],
+                              "prepared_snapshot_index": plans,
+                              "default_snapshot_index": sample["default_plan_index"],
+                              "forced_probe_snapshot_index": selected,
+                              "recall": recalls if selected else None,
+                              "first_query_ms_not_cold_cache": sample["first_query_ms"],
+                              "warm_query_ms_diagnostic": sample["warm_query_ms"],
+                              "scoped_exact_unchanged": True}), flush=True)
+    # A negative plan result is valid research evidence, not ANN qualification.
+    print(f"Standalone ANN research: {measured}/4 limit cases measured actual intended-index recall; "
+          "no production approximation selector or SLA qualification.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-disposable-ci", required=True, action="store_true")
@@ -204,6 +257,11 @@ def main():
                  "--warmups", "1", "--repetitions", "5", "--profile-connection", "--output", output],
                 env=env, timeout=150, passwords=passwords, report=True)
             assert_profile(json.loads(output.read_text(encoding="utf-8")), revision)
+            ann_output = work / "ann-research.json"
+            run([sys.executable, "scripts/research_scoped_hnsw.py", "--confirm-disposable",
+                 "--revision", revision, "--output", ann_output],
+                env=env, timeout=90, passwords=passwords, report=True)
+            assert_ann_research(json.loads(ann_output.read_text(encoding="utf-8")), revision)
     except Exception as exc:
         # Generated passwords are never included in CI diagnostics.
         print(sanitise(str(exc), passwords), file=sys.stderr)
