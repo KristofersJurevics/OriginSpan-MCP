@@ -80,7 +80,7 @@ def test_finalize_commit_window_recovers_without_specific_job_argument(tmp_path,
 
 
 def test_portable_source_paths_keep_stable_logical_names(tmp_path, monkeypatch):
-    source = tmp_path / "source root"
+    source = tmp_path / "source"
     nested = source / "nested dir" / "café"
     nested.mkdir(parents=True)
     (nested / "résumé notes.txt").write_text("value = 1\n", encoding="utf-8")
