@@ -49,3 +49,46 @@ shared hardware may affect timings. There is no enterprise capacity or SLA
 claim. An optional operator-provisioned HNSW accelerator remains a separate
 future gate; it must be separately selected, physically scoped, and compared
 against this exact oracle for recall, latency, storage and build cost.
+
+## Recorded synthetic run (2026-12-22)
+
+Exact harness revision `b3eeac717c331aecfea9955df9ddabdaa0b710cf` ran against PostgreSQL 16.16
+and pgvector 0.8.7 on a shared Linux x86_64 host (AMD EPYC 7763; nine visible
+logical CPUs, dedicated CPU quota not available). All nine cases completed,
+including 810 timed queries at 30 samples per size/dimension/limit. Every
+measured rank matched the independent oracle, and insertion of closer
+foreign-scope and mixed-dimension vectors did not change the target rank.
+The [full machine-readable receipt](validation-results/scoped-native-benchmark.json)
+includes all top-k settings, timings, rank digests, plan summaries, settings,
+storage and insertion/finalization measurements.
+
+Warm **top-150** retrieval latency (milliseconds; top-100 returned when only
+100 target rows existed):
+
+| Target rows | Dimensions | p50 | p95 | p99 |
+|---:|---:|---:|---:|---:|
+| 100 | 32 | 15.318 | 43.736 | 61.483 |
+| 100 | 384 | 6.273 | 43.408 | 70.777 |
+| 100 | 768 | 22.209 | 85.399 | 146.883 |
+| 1000 | 32 | 18.181 | 30.705 | 31.719 |
+| 1000 | 384 | 44.502 | 96.398 | 124.494 |
+| 1000 | 768 | 61.336 | 184.249 | 204.104 |
+| 5000 | 32 | 21.37 | 52.467 | 211.626 |
+| 5000 | 384 | 56.97 | 143.345 | 169.698 |
+| 5000 | 768 | 92.312 | 389.646 | 518.412 |
+
+Across all three result limits, the highest observed p95 was 517.808 ms and
+p99 was 784.243 ms (5,000 rows, 32 dimensions, top-10). Latencies were
+nonmonotonic across cases, consistent with a shared-host measurement; these
+are observations, not stable capacity targets. The largest 5,000 × 768 case
+used 57,352,192 bytes across its synthetic target/foreign relations, and the
+sampled peak whole fixture was 430,964,736 bytes (about 411 MiB), below the
+900 MiB runner guard. Eight of nine top-150 EXPLAIN plans used an index scan
+to materialize the scope; the largest used a sequential scan before scoped
+sorting. Neither uses ANN.
+
+The 5,000 × 768 target generation/insertion/validation took 56.1957 s in this
+run; the highest finalization observation was 18.912 s (5,000 × 384).
+Benchmark these pipeline costs and query tails on controlled hardware before
+promoting a larger deployment. No HNSW comparison, real model inference,
+production throughput or enterprise SLA was established.

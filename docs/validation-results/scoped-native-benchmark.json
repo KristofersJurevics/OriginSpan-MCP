@@ -1,0 +1,949 @@
+{
+  "revision": "b3eeac717c331aecfea9955df9ddabdaa0b710cf",
+  "checked_at_utc": "2026-12-22T15:17:34.775167+00:00",
+  "seed": 20261222,
+  "warmups_per_case_and_limit": 3,
+  "repetitions_per_case_and_limit": 30,
+  "parallel_query_workers": 0,
+  "hardware": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "python": "3.12.16",
+    "visible_logical_cpus": 9,
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cgroup_cpu_max": null,
+    "cgroup_memory_max": null
+  },
+  "cases": [
+    {
+      "target_rows": 100,
+      "dimensions": 32,
+      "foreign_same_dimension_rows": 100,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 16.373,
+          "p95_ms": 48.141,
+          "p99_ms": 166.948,
+          "min_ms": 7.165,
+          "max_ms": 166.948,
+          "returned": 10,
+          "rank_sha256": "8a6a97e32366463481eb4401951569fe5be47d29c98f84f8112c56b25db2fb84"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 21.48,
+          "p95_ms": 93.291,
+          "p99_ms": 314.625,
+          "min_ms": 5.014,
+          "max_ms": 314.625,
+          "returned": 50,
+          "rank_sha256": "f53eceaf16588244639c96f0638b04b2701a6b19bd8ea51afc966d77b72fb8c2"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 15.318,
+          "p95_ms": 43.736,
+          "p99_ms": 61.483,
+          "min_ms": 5.659,
+          "max_ms": 61.483,
+          "returned": 100,
+          "rank_sha256": "80cb48ed01709e95f074f79a952577efc51378a557c98290f2028bc96780aaa6"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 0.1806,
+        "finalize_seconds": 0.0659
+      },
+      "relation_storage_bytes_all_scopes": 811008,
+      "plan_limit_150": {
+        "planning_ms": 0.878,
+        "execution_ms": 0.301,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 8,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 8,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Sort Method": "quicksort",
+            "Sort Space Used": 32,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 8,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 8,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 100,
+      "dimensions": 384,
+      "foreign_same_dimension_rows": 100,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 25.586,
+          "p95_ms": 88.75,
+          "p99_ms": 213.328,
+          "min_ms": 4.46,
+          "max_ms": 213.328,
+          "returned": 10,
+          "rank_sha256": "2e2ea45ce0ec745aaf589de9016c7a97c09dcc87f599bf9fea0cd32b103860ac"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 22.968,
+          "p95_ms": 82.159,
+          "p99_ms": 162.801,
+          "min_ms": 5.343,
+          "max_ms": 162.801,
+          "returned": 50,
+          "rank_sha256": "1cb7561dd7ce58cbeea9e07c7c7b0b229b214bc2d916f890eda1d3e28fe51b22"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 6.273,
+          "p95_ms": 43.408,
+          "p99_ms": 70.777,
+          "min_ms": 4.092,
+          "max_ms": 70.777,
+          "returned": 100,
+          "rank_sha256": "e394ebe1962d656daf87ee3638c5b3ea413877128de46b5877dabd68873c294b"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 0.6459,
+        "finalize_seconds": 0.4874
+      },
+      "relation_storage_bytes_all_scopes": 1605632,
+      "plan_limit_150": {
+        "planning_ms": 0.083,
+        "execution_ms": 0.217,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 29,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 29,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Sort Method": "quicksort",
+            "Sort Space Used": 32,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 29,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 29,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 100,
+      "dimensions": 768,
+      "foreign_same_dimension_rows": 100,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 7.143,
+          "p95_ms": 95.809,
+          "p99_ms": 121.103,
+          "min_ms": 4.138,
+          "max_ms": 121.103,
+          "returned": 10,
+          "rank_sha256": "5ad3031d4ec20cf8acce3e7339b09bdec85f0de61513c6640c70d7916f588236"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 12.068,
+          "p95_ms": 31.26,
+          "p99_ms": 57.575,
+          "min_ms": 4.581,
+          "max_ms": 57.575,
+          "returned": 50,
+          "rank_sha256": "a41c72573a9e46665914046b0db1261163b051cb35acd41c869c6182b977e631"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 22.209,
+          "p95_ms": 85.399,
+          "p99_ms": 146.883,
+          "min_ms": 6.824,
+          "max_ms": 146.883,
+          "returned": 100,
+          "rank_sha256": "f5cd16984f4bf394b617fa3401f1cecbc074e35ec72c08e27efe96192f57aa55"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 0.8724,
+        "finalize_seconds": 0.0873
+      },
+      "relation_storage_bytes_all_scopes": 2236416,
+      "plan_limit_150": {
+        "planning_ms": 0.1,
+        "execution_ms": 0.444,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 207,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 7,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Sort Method": "quicksort",
+            "Sort Space Used": 32,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 207,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 100,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 207,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 1000,
+      "dimensions": 32,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 17.531,
+          "p95_ms": 32.35,
+          "p99_ms": 147.698,
+          "min_ms": 10.957,
+          "max_ms": 147.698,
+          "returned": 10,
+          "rank_sha256": "503e6439a079b80945365ea9427560961e695efa52761f274ddca6339af15130"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 17.241,
+          "p95_ms": 30.929,
+          "p99_ms": 41.742,
+          "min_ms": 8.669,
+          "max_ms": 41.742,
+          "returned": 50,
+          "rank_sha256": "ca8ee0b9a9f41201be03dfb2842fc4a8d5ddc6d46694fc7679f446637efc000a"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 18.181,
+          "p95_ms": 30.705,
+          "p99_ms": 31.719,
+          "min_ms": 8.012,
+          "max_ms": 31.719,
+          "returned": 150,
+          "rank_sha256": "6425032a4bfdb32ad4ae6f5fa117a8d3656e50df99a3ba3d1e491f48c5a585b2"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 1.968,
+        "finalize_seconds": 0.5864
+      },
+      "relation_storage_bytes_all_scopes": 2793472,
+      "plan_limit_150": {
+        "planning_ms": 0.096,
+        "execution_ms": 1.122,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 50,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 50,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 42,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 50,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 50,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 1000,
+      "dimensions": 384,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 31.062,
+          "p95_ms": 103.971,
+          "p99_ms": 128.385,
+          "min_ms": 10.156,
+          "max_ms": 128.385,
+          "returned": 10,
+          "rank_sha256": "8841123d692beb2a74c719573a5212a7b1add06d5312c0db309f719d15ab54a6"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 22.456,
+          "p95_ms": 71.967,
+          "p99_ms": 168.878,
+          "min_ms": 7.272,
+          "max_ms": 168.878,
+          "returned": 50,
+          "rank_sha256": "1a8d5d9d3eb20bb595f59c220f3da6b109f5de72cfccdfe245b4727f3a3a53bd"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 44.502,
+          "p95_ms": 96.398,
+          "p99_ms": 124.494,
+          "min_ms": 15.262,
+          "max_ms": 124.494,
+          "returned": 150,
+          "rank_sha256": "b8a386ac495327126d246ae8e212f899ec4bfd10556b662898aed5beaec55e58"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 4.779,
+        "finalize_seconds": 0.62
+      },
+      "relation_storage_bytes_all_scopes": 10534912,
+      "plan_limit_150": {
+        "planning_ms": 0.14,
+        "execution_ms": 9.708,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 262,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 262,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 42,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 262,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 262,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 1000,
+      "dimensions": 768,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 24.889,
+          "p95_ms": 72.052,
+          "p99_ms": 77.862,
+          "min_ms": 16.262,
+          "max_ms": 77.862,
+          "returned": 10,
+          "rank_sha256": "454a47193413d4798a940674e63bbb9aa3be3bbf99ed71a0223e27a7dac946c7"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 29.483,
+          "p95_ms": 119.523,
+          "p99_ms": 222.786,
+          "min_ms": 13.972,
+          "max_ms": 222.786,
+          "returned": 50,
+          "rank_sha256": "9df1a111cd4416430047af3ace12fd5b86a354469a75ee9f669417843f545a58"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 61.336,
+          "p95_ms": 184.249,
+          "p99_ms": 204.104,
+          "min_ms": 22.586,
+          "max_ms": 204.104,
+          "returned": 150,
+          "rank_sha256": "0d73ae33f68029346407155e96179cd88879ea551550d512677c63c14df8bd71"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 10.5273,
+        "finalize_seconds": 0.6937
+      },
+      "relation_storage_bytes_all_scopes": 16105472,
+      "plan_limit_150": {
+        "planning_ms": 0.809,
+        "execution_ms": 40.708,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 3034,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 34,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 43,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 3034,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 1000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 3034,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 5000,
+      "dimensions": 32,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 92.906,
+          "p95_ms": 517.808,
+          "p99_ms": 784.243,
+          "min_ms": 14.301,
+          "max_ms": 784.243,
+          "returned": 10,
+          "rank_sha256": "7a8b815c7fbd7ddb257cd2eb30acc4854d00a3dfa490df1664bbc8b459745f18"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 80.508,
+          "p95_ms": 211.971,
+          "p99_ms": 278.412,
+          "min_ms": 19.382,
+          "max_ms": 278.412,
+          "returned": 50,
+          "rank_sha256": "6b52f43465a0c07876a8ccd3f4eaf33bc7300b0932d4b88e276220ef79645721"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 21.37,
+          "p95_ms": 52.467,
+          "p99_ms": 211.626,
+          "min_ms": 14.957,
+          "max_ms": 211.626,
+          "returned": 150,
+          "rank_sha256": "fc4cceb8d0b0425fd066f37c89820d2b4706385de8faaf7aeebd5d34c826e716"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 16.5427,
+        "finalize_seconds": 11.3014
+      },
+      "relation_storage_bytes_all_scopes": 7045120,
+      "plan_limit_150": {
+        "planning_ms": 0.087,
+        "execution_ms": 43.664,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 235,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 235,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 42,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 235,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 235,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 5000,
+      "dimensions": 384,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 71.159,
+          "p95_ms": 181.947,
+          "p99_ms": 244.077,
+          "min_ms": 33.591,
+          "max_ms": 244.077,
+          "returned": 10,
+          "rank_sha256": "34e50a437f9e89997b6937772c4e53fbdc13612e47398e76b9103bd64414cbd4"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 49.533,
+          "p95_ms": 211.077,
+          "p99_ms": 265.523,
+          "min_ms": 23.769,
+          "max_ms": 265.523,
+          "returned": 50,
+          "rank_sha256": "5a2feeb6d36bf1bb3d9d36f62085247d4774868bd1e53485ca152b2b278324bb"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 56.97,
+          "p95_ms": 143.345,
+          "p99_ms": 169.698,
+          "min_ms": 27.184,
+          "max_ms": 169.698,
+          "returned": 150,
+          "rank_sha256": "b73bfa7d73dbedbcff2dfe126a2d23199719378806dc5a2b71b6bef75b5115cc"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 28.1558,
+        "finalize_seconds": 18.912
+      },
+      "relation_storage_bytes_all_scopes": 31703040,
+      "plan_limit_150": {
+        "planning_ms": 0.266,
+        "execution_ms": 49.447,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 1299,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 955
+          },
+          {
+            "Node Type": "Index Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Index Name": "d3_native_embeddings_pk",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 1299,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 42,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 1299,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 955
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 1299,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 955
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    },
+    {
+      "target_rows": 5000,
+      "dimensions": 768,
+      "foreign_same_dimension_rows": 1000,
+      "foreign_mixed_dimension_rows": 16,
+      "rank_unchanged_after_foreign_rows": true,
+      "oracle": "Python float32-input cosine, ID tie order",
+      "timings": {
+        "10": {
+          "samples": 30,
+          "p50_ms": 80.682,
+          "p95_ms": 307.32,
+          "p99_ms": 517.451,
+          "min_ms": 34.705,
+          "max_ms": 517.451,
+          "returned": 10,
+          "rank_sha256": "5580ac40969a9b674f312250f45b1fdc27dddd46a8e04db97039c7f3bf282773"
+        },
+        "50": {
+          "samples": 30,
+          "p50_ms": 118.363,
+          "p95_ms": 258.574,
+          "p99_ms": 294.157,
+          "min_ms": 52.651,
+          "max_ms": 294.157,
+          "returned": 50,
+          "rank_sha256": "c3e784139d074750fd0a796308366621cb12624993c002ca16a244c405e59b59"
+        },
+        "150": {
+          "samples": 30,
+          "p50_ms": 92.312,
+          "p95_ms": 389.646,
+          "p99_ms": 518.412,
+          "min_ms": 39.533,
+          "max_ms": 518.412,
+          "returned": 150,
+          "rank_sha256": "b94ad0f6a26230db1b8bda6a227845b7617adbb6a2b9d7ecbf6e56abccb3eaf7"
+        }
+      },
+      "target_build": {
+        "insert_seconds_including_generation_and_validation": 56.1957,
+        "finalize_seconds": 11.3109
+      },
+      "relation_storage_bytes_all_scopes": 57352192,
+      "plan_limit_150": {
+        "planning_ms": 0.357,
+        "execution_ms": 32.365,
+        "nodes": [
+          {
+            "Node Type": "Limit",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 15133,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Relation Name": "d3_native_embeddings",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 133,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "Sort",
+            "Actual Rows": 150,
+            "Actual Loops": 1,
+            "Sort Method": "top-N heapsort",
+            "Sort Space Used": 43,
+            "Sort Space Type": "Memory",
+            "Shared Hit Blocks": 15133,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Actual Rows": 5000,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 15133,
+            "Shared Read Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        ]
+      },
+      "settings": {
+        "jit": "on",
+        "max_parallel_workers_per_gather": "0",
+        "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "shared_buffers": "8192",
+        "temp_file_limit": "65536",
+        "work_mem": "4096",
+        "pgvector": "0.8.7"
+      }
+    }
+  ],
+  "limitations": [
+    "Disposable synthetic float32 vectors, one process and one fixed query per case; no model, source parsing, MCP transport or end-user SLA.",
+    "Warm repeated query timings include scoped native Python/DB method overhead; no claim of cold disk performance.",
+    "p50 median; p95/p99 nearest-rank estimates; small samples make p99 coarse.",
+    "Foreign-scope correctness checked before and after distractor insertion. Shared-machine resource contention is possible.",
+    "Only exact retrieval measured; no HNSW construction, ANN recall or enterprise-scale extrapolation."
+  ],
+  "disposable_runner": {
+    "sampled_peak_fixture_bytes": 430964736,
+    "disk_monitor_interval_seconds": 15,
+    "safety_ceiling_bytes": 943718400,
+    "cluster_settings": {
+      "shared_buffers": "64MB",
+      "max_wal_size": "128MB",
+      "min_wal_size": "32MB",
+      "checkpoint_timeout": "120s",
+      "wal_compression": "on",
+      "temp_file_limit": "64MB",
+      "max_parallel_workers_per_gather": 0
+    },
+    "limitation": "Peak sampled coarsely during the run, including source, pinned toolchain/deps and cluster; the monitor can add small shared-host contention."
+  }
+}
