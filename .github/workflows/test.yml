@@ -5,6 +5,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ['3.12', '3.13']
@@ -21,5 +22,10 @@ jobs:
       - run: python scripts/validate_render.py
 
       - name: Qualify installed wheel and local MCP
+        if: ${{ matrix.os != 'ubuntu-latest' || matrix.python != '3.12' }}
         timeout-minutes: 8
         run: python scripts/qualify_installed_package.py
+      - name: Qualify installed wheel, local MCP and public dependency advisories
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.12' }}
+        timeout-minutes: 8
+        run: python scripts/qualify_installed_package.py --audit-public-advisories
