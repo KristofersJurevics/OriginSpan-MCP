@@ -60,7 +60,12 @@ def build(wheelhouse, output, commit):
         for p in sorted(folder.rglob('*')):
             if p.is_file():
                 z.write(p, (Path(folder.name) / p.relative_to(folder)).as_posix())
-    (output / 'SHA256SUMS.txt').write_text(f'{sha(archive)}  {archive.name}\n{packages[\"originspan-mcp\"][\"sha256\"]}  {packages[\"originspan-mcp\"][\"file\"]}\n', encoding='utf-8')
+    application = packages["originspan-mcp"]
+    checksums = (
+        f"{sha(archive)}  {archive.name}\n"
+        f"{application['sha256']}  {application['file']}\n"
+    )
+    (output / 'SHA256SUMS.txt').write_text(checksums, encoding='utf-8')
     return archive
 
 if __name__ == '__main__':
