@@ -1,6 +1,6 @@
 # OriginSpan GitHub container package
 
-Image: `ghcr.io/kunaldrafts25/originspan-mcp:0.5.2rc2`.
+Published pilot image: `ghcr.io/kunaldrafts25/originspan-mcp:0.5.2rc2`. The rc3 source candidate is not a published container; examples below remain rc2.
 
 This Linux amd64 pilot image packages the exact checksummed application wheel from the published GitHub release. It includes PostgreSQL client support, runs as a nonroot user and defaults to MCP stdio. It does not contain model weights, llama.cpp, customer sources or a preanalyzed application. A separately validated runtime/model is required for local-model inference inside a container.
 

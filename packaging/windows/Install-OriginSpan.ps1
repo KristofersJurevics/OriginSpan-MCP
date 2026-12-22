@@ -1,11 +1,13 @@
 param(
-    [string]$Destination = (Join-Path $env:LOCALAPPDATA 'OriginSpan\0.5.2rc2'),
+    [string]$Destination = '',
     [string]$PythonExecutable = 'py'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Release-Helpers.ps1')
 & (Join-Path $PSScriptRoot 'Verify-Package.ps1') -PackageRoot $PSScriptRoot
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
+if ($manifest.version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(rc(0|[1-9][0-9]*))?$') { throw 'Invalid manifest version' }
+if ([string]::IsNullOrWhiteSpace($Destination)) { $Destination = Join-Path $env:LOCALAPPDATA (Join-Path 'OriginSpan' $manifest.version) }
 $pythonArguments = @()
 if ([IO.Path]::GetFileName($PythonExecutable) -in @('py', 'py.exe')) { $pythonArguments = @('-3.13') }
 $probe = & $PythonExecutable @pythonArguments -c 'import sys,platform,json; print(json.dumps(dict(major=sys.version_info.major,minor=sys.version_info.minor,platform=sys.platform,architecture=platform.machine())))' | ConvertFrom-Json

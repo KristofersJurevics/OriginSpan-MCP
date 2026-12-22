@@ -5,18 +5,27 @@ on:
       release_tag:
         description: Published application release to package
         required: true
-        default: v0.5.2rc2
+      source_sha:
+        description: Exact reviewed main source commit SHA
+        required: true
+      confirmation:
+        description: Type PUBLISH-CONTAINER-PRERELEASE only after maintainer release approval
+        required: true
 permissions:
   contents: read
+  attestations: read
   packages: write
 concurrency:
   group: container-${{ inputs.release_tag }}
   cancel-in-progress: false
 jobs:
   publish:
+    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'PUBLISH-CONTAINER-PRERELEASE' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -24,6 +33,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+          RELEASE_CHANNEL: container
         run: |
           export RELEASE_REPO="$GITHUB_REPOSITORY"
           python scripts/prepare_pypi_release.py

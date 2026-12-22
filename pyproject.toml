@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "originspan-mcp"
-version = "0.5.2rc2"
+version = "0.5.2rc3"
 description = "Durable application discovery, scoped hybrid retrieval, SQL lineage and architecture over MCP"
 authors = [{name = "Kunal Singh"}]
 requires-python = ">=3.12"

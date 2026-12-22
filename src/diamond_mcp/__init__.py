@@ -1,2 +1,2 @@
 """Independent OriginSpan discovery MCP; no synthetic platform dependency."""
-__version__ = "0.5.2rc2"
+__version__ = "0.5.2rc3"

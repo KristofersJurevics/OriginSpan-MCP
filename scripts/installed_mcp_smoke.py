@@ -49,6 +49,7 @@ def main():
     imported = Path(diamond_mcp.__file__).resolve()
     assert imported.is_relative_to(root) and "site-packages" in imported.parts, imported.name
     distribution = importlib.metadata.distribution("originspan-mcp")
+    assert distribution.version == diamond_mcp.__version__
     assert Path(distribution.locate_file("")).resolve().is_relative_to(root)
     assert {"originspan", "diamond"} <= {ep.name for ep in distribution.entry_points}
     assert importlib.resources.files("diamond_mcp").joinpath("viewer/index.html").is_file()

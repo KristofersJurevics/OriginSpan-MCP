@@ -1,0 +1,18 @@
+# OriginSpan MCP 0.5.2rc3 — provisional source candidate
+
+**Alpha / prerelease. Not a published release.** The current published pilot is [0.5.2rc2](https://pypi.org/project/originspan-mcp/0.5.2rc2/) from November 4, 2026, wheel SHA-256 `0cadf908c7003645672b04efbdecba0f7527a2c60c94ae8a71f8b1e47054cc87`, not these later source bytes. At preparation the official project JSON listed only rc2; rc3 version-specific confirmation must also return 404 and project listing must confirm absence through the read-only candidate CI gate. Availability is point-in-time, not reservation or publication.
+
+## Development evidence since rc2
+
+- Durable catalog migration, unsupported-schema preflight and definition-drift rejection; worker lease-fenced transitions/recovery and scoped source/metadata privacy.
+- Explicit operator-provisioned PostgreSQL16/pgvector scoped-exact mode with immutable project/application/analysis scope, dimension/model checks, no CREATE for runtime, no silent backend change; restricted worker end-to-end tests.
+- [Actual exact PostgreSQL and four-cursor qualification](validation-results/exact-read-binding-timeout-9f01f40.md): 33 real targeted tests, zero skips, independent cosine ranking/foreign-scope checks, binding+timeout combined only on read, original write/lease authority retained.
+- [Same-run paired read A/B](validation-results/exact-paired-ab-d95726cd.md): 120 matched pairs (240 exact operations), matching independent oracle in all, current method faster in 105; median paired reductions 0.141–0.238 ms on tiny warm loopback fixtures only. Not a production SLA or customer-size benchmark.
+- [ANN research](validation-results/scoped-hnsw-research-73b418ac.md) and [strict executed-plan research](validation-results/strict-ann-research-3043f54.md) remain explicitly research-only. Generic-plan failure, strict overhead and recall as low as 0.86 at 5k synthetic rows do not justify enabling approximate retrieval. Exact remains default; no production ANN selector.
+- Cross-platform source/installed wheel/CLI/MCP synthetic checks passed on Ubuntu/Windows Python3.12/3.13 for preceding development revisions, including exact scoped gate. Wheel round trip from sdist byte-identical in those runs; raw compressed sdist reproducibility still incomplete. Exact resolved public core wheel inventory with hash-pinned isolated pip 26.3.1, one qualified Ubuntu 3.12 PyPI known-advisory scan found no active dependency advisories at that time. This is not a source security certification or complete SBOM/license review.
+
+## Before a release owner may approve publication
+
+Candidate version/source/installed wheel consistency, unique version lookup and fresh exact candidate CI must pass; then separately authorize a manually built Windows offline bundle, tested installer with approved toolchain, full release assembly and immutable signed provenance. Verify exact available artifact SHA, source SHA, signer workflow and `refs/heads/main`. Review dependency advisories and license/notice inventory of the actual Windows/container/PostgreSQL and optional semantic/model profiles (not only the core profile), supply-chain pinning, signed build provenance, and artifact reproducibility. Actual container build/publish and image vulnerability review are separate. No tag, PyPI wheel, GitHub release or container is created by these source changes.
+
+Preserve Alpha until representative customer pilot and operational readiness: user-approved source mix, host MCP/identity/TLS, backup/restore, alert delivery, retention and workload/latency capacity, reviewed business interpretations and security acceptance. No claim of exhaustive lineage, universal Copilot superiority, enterprise scale, or production service SLA.

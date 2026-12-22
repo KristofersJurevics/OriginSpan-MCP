@@ -1,6 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /opt/originspan
-ARG ORIGINSPAN_VERSION=0.5.2rc2
+ARG ORIGINSPAN_VERSION
+RUN test -n "$ORIGINSPAN_VERSION"
 LABEL org.opencontainers.image.title="OriginSpan MCP" \
       org.opencontainers.image.description="Pilot source discovery MCP; model assets provisioned separately" \
       org.opencontainers.image.source="https://github.com/kunaldrafts25/OriginSpan-MCP" \
@@ -9,6 +10,7 @@ LABEL org.opencontainers.image.title="OriginSpan MCP" \
 COPY .container-build/*.whl /tmp/originspan-wheels/
 RUN python -c "import glob,subprocess,sys; w,=glob.glob('/tmp/originspan-wheels/*.whl'); subprocess.check_call([sys.executable,'-m','pip','install','--no-cache-dir',w+'[postgres]'])" \
     && python -m pip check \
+    && python -c "import importlib.metadata as m,sys; assert m.version('originspan-mcp') == sys.argv[1]" "$ORIGINSPAN_VERSION" \
     && useradd --create-home --uid 10001 originspan \
     && mkdir /state && chown originspan:originspan /state
 COPY LICENSE THIRD_PARTY_NOTICES.md ./

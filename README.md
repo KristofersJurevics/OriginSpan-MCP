@@ -14,7 +14,7 @@ Explore what an application does, what talks to what, where fields appear, and h
 
 Use it with **Copilot or another MCP client**, or generate reports through the **optional local-model workflow**. The MCP evidence server itself does not require a model subscription.
 
-**Status: pilot prerelease.** Working discovery tools and measured feasibility; business accuracy and production capacity still require qualification.
+**Status: Alpha / pilot prerelease.** Source candidate `0.5.2rc3` is provisional and not published. Existing download links, badges and container examples are the published `0.5.2rc2` pilot, not the newer source. See the [rc3 candidate notes](docs/release-v0.5.2rc3.md) for qualified development evidence and remaining release gates. Business accuracy and production capacity still require qualification.
 
 [Get started](#pick-your-route) · [See the evidence](#the-numbers-with-their-context) · [Explore the docs](#keep-exploring)
 
@@ -173,7 +173,7 @@ See [project activity metrics](docs/PROJECT_ACTIVITY.md) for the meaning and lim
 | [Local reasoning](docs/offline-discovery.md) | Model provisioning, profiles, reports and resume |
 | [Container package](docs/CONTAINER-PACKAGE.md) | Docker, persistent state and supported scope |
 | [Architecture](docs/architecture.md) | Engine and evidence model |
-| [Release notes](docs/release-v0.5.2rc2.md) | Shipped features and qualification limits |
+| [Published rc2 notes](docs/release-v0.5.2rc2.md) · [rc3 candidate notes](docs/release-v0.5.2rc3.md) | Shipped features and qualification limits |
 | [Issues](https://github.com/kunaldrafts25/OriginSpan-MCP/issues) | Bugs, reproducible examples and ideas |
 
 Good issue reports include the version, language/framework, sanitized source pattern, expected evidence and actual result. A tiny reproducible example beats a mystery screenshot.

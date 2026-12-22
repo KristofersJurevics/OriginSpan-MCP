@@ -7,6 +7,7 @@ enterprise security product.
 ## Supported releases
 
 The current published pilot is [0.5.2rc2](https://github.com/kunaldrafts25/OriginSpan-MCP/releases/tag/v0.5.2rc2).
+The newer rc3 source candidate is unpublished and remains Alpha; no new supported production release is implied.
 Report issues against the affected version and, if safe to check using only
 public or synthetic fixtures, whether the behavior also exists on current main.
 Older prereleases do not have a guaranteed backport or response SLA.

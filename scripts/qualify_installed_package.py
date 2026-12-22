@@ -6,6 +6,7 @@ Requires a clean checkout and Python 3.12+.
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import csv
 import hashlib
@@ -16,6 +17,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
+from email.parser import BytesParser
 import zipfile
 from urllib.request import Request, urlopen
 
@@ -74,7 +77,7 @@ def extract_archive(path, destination):
         archive.extractall(destination, members=members, filter="data")
 
 
-def check_wheel(wheel):
+def check_wheel(wheel, expected_version):
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         for item in names:
@@ -94,12 +97,17 @@ def check_wheel(wheel):
             expected = base64.urlsafe_b64encode(hashlib.sha256(contents).digest()).decode().rstrip("=")
             assert digest == "sha256=" + expected and int(size) == len(contents)
         assert "diamond_mcp/viewer/index.html" in names
+        metadata_name, = (name for name in names if name.endswith('.dist-info/METADATA'))
+        metadata = BytesParser().parsebytes(archive.read(metadata_name))
+        if metadata['Name'] != 'originspan-mcp' or metadata['Version'] != expected_version or 'Development Status :: 3 - Alpha' not in metadata.get_all('Classifier', []):
+            raise ValueError('Candidate wheel name/version/prerelease status mismatch')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--audit-public-advisories', action='store_true',
                         help='Opt in to read-only public PyPI version advisory lookups')
+    parser.add_argument('--require-unpublished-release', action='store_true', help='Read-only registry uniqueness gate for a provisional source candidate')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="originspan-installed-") as directory:
         work = Path(directory)
@@ -109,6 +117,12 @@ def main():
         source = work / "source"
         source.mkdir()
         extract_archive(archive, source)
+        project = tomllib.loads((source / 'pyproject.toml').read_text(encoding='utf-8'))['project']
+        expected_version = project['version']
+        tree = ast.parse((source / 'src/diamond_mcp/__init__.py').read_text(encoding='utf-8'))
+        version, = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__version__' for t in node.targets)]
+        if version != expected_version or 'Development Status :: 3 - Alpha' not in project['classifiers']:
+            raise ValueError('Candidate source version/Alpha metadata mismatch')
         env = {key: value for key, value in os.environ.items()
                if not key.upper().startswith(("ORIGINSPAN_", "DIAMOND_", "PYTHONPATH", "PYTHONHOME", "PIP_", "UV_"))}
         env.update(SOURCE_DATE_EPOCH="1797930000", PYTHONHASHSEED="0", PIP_NO_CACHE_DIR="1",
@@ -131,7 +145,7 @@ def main():
                  output], cwd=source, env=env)
         wheel, = output.glob("*.whl")
         sdist, = output.glob("*.tar.gz")
-        check_wheel(wheel)
+        check_wheel(wheel, expected_version)
         from_sdist = work / "from-sdist"
         from_sdist.mkdir()
         extract_archive(sdist, from_sdist)
@@ -141,7 +155,7 @@ def main():
         run([build_python, "-c", "from setuptools.build_meta import build_wheel; import sys; print(build_wheel(sys.argv[1]))",
              rebuilt], cwd=sdist_root, env=env)
         rebuilt_wheel, = rebuilt.glob("*.whl")
-        check_wheel(rebuilt_wheel)
+        check_wheel(rebuilt_wheel, expected_version)
         # Some platform-specific zip metadata can differ. Require complete
         # member content equivalence, and transparently print raw equality.
         with zipfile.ZipFile(wheel) as direct, zipfile.ZipFile(rebuilt_wheel) as other:
@@ -167,7 +181,8 @@ def main():
         run([python, "-I", inventory, "--install-report", install_report,
              "--candidate-wheel", wheel, "--bootstrap-report", bootstrap_report,
              "--bootstrap-wheel", pip_wheel, "--bootstrap-version", PINNED_PIP_VERSION,
-             "--output", work / "resolved-inventory.json"], cwd=run_dir, env=env)
+             "--output", work / "resolved-inventory.json",
+             *(["--require-unpublished"] if args.require_unpublished_release else [])], cwd=run_dir, env=env)
         # Raw report and sanitized inventory remain temporary and are never uploaded.
         suffix = ".exe" if os.name == "nt" else ""
         for cli in ("originspan", "diamond"):

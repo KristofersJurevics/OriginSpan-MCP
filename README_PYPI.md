@@ -6,7 +6,7 @@ Source-backed application discovery for MCP clients, with optional offline local
 
 OriginSpan indexes approved code, SQL, schemas, contracts and metadata into a versioned evidence corpus. AI clients retrieve application context, architecture, fields and lineage through MCP. An optional local controller produces cited discovery reports using separately provisioned model assets.
 
-**Status: pilot prerelease.** The published 0.5.2rc2 wheel represents its November 4, 2026 publishing commit, not later source development on main. The current source must pass separate release qualification and receive a new distribution version before publication. Business interpretations require review. No universal Copilot superiority, exhaustive discovery or enterprise-scale qualification is claimed.
+**Status: pilot prerelease.** The published 0.5.2rc2 wheel represents its November 4, 2026 publishing commit, not later source development on main. The source candidate is 0.5.2rc3; this description does not assert it has been published. Consult the live PyPI release listing before installing. The candidate requires separate release qualification and maintainer-approved publication. Business interpretations require review. No universal Copilot superiority, exhaustive discovery or enterprise-scale qualification is claimed.
 
 ## What it provides
 
@@ -21,7 +21,7 @@ The MCP evidence server itself does not require a reasoning model. An AI client 
 
 ## Installation
 
-Use the Windows x64 / Python 3.13 offline bundle from [GitHub Releases](https://github.com/kunaldrafts25/OriginSpan-MCP/releases). It includes dependency wheels, an installer, checksums and verification instructions. Python, model weights and llama.cpp binaries are separate prerequisites.
+The existing published rc2 Windows x64 / Python 3.13 offline bundle is available from [GitHub Releases](https://github.com/kunaldrafts25/OriginSpan-MCP/releases). It includes dependency wheels, an installer, checksums and verification instructions. Python, model weights and llama.cpp binaries are separate prerequisites.
 
 Install the published pilot package from [PyPI](https://pypi.org/project/originspan-mcp/0.5.2rc2/):
 

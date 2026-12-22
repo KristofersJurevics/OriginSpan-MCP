@@ -1,6 +1,6 @@
 # OriginSpan Windows pilot installation
 
-Release: **0.5.2rc2**. Target: **Windows x64, CPython 3.13**. This is a pilot prerelease, not enterprise production certification. macOS, Linux dependency bundles and shared inference are not included in this Windows installer.
+Published pilot: **0.5.2rc2**. Source candidate **0.5.2rc3** is not a published download; use the exact verified release manifest. Target: **Windows x64, CPython 3.13**. This is a pilot prerelease, not enterprise production certification. macOS, Linux dependency bundles and shared inference are not included in this Windows installer.
 
 ## 1. Download and verify
 
@@ -13,8 +13,10 @@ Install an approved 64-bit Python 3.13 first. The release bundles Python package
 Open PowerShell in the extracted release folder:
 
 ```powershell
-$installRoot = Join-Path $env:LOCALAPPDATA 'OriginSpan\0.5.2rc2'
 .\Verify-Package.ps1
+$manifest = Get-Content -LiteralPath .\manifest.json -Raw | ConvertFrom-Json
+if ($manifest.version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(rc(0|[1-9][0-9]*))?$') { throw 'Invalid manifest version' }
+$installRoot = Join-Path $env:LOCALAPPDATA (Join-Path 'OriginSpan' $manifest.version)
 .\Install-OriginSpan.ps1 -Destination $installRoot
 $cli = Join-Path $installRoot '.venv\Scripts\originspan.exe'
 & $cli --help
@@ -52,7 +54,7 @@ No local reasoning model is required for this option. Configure your MCP client 
 --state ABSOLUTE_STATE_PATH --project pilot serve --transport stdio
 ```
 
-For VS Code, the workspace `.vscode/mcp.json` shape is:
+For the published rc2 example (update the versioned path to the verified installed release), the VS Code workspace `.vscode/mcp.json` shape is:
 
 ```json
 {

@@ -26,3 +26,24 @@ def test_pypi_only_accepts_exact_released_wheel(tmp_path,case):
     if case=='valid':verifier()(wheel,checksums,'0.5.2rc2')
     else:
         with pytest.raises(ValueError,match='checksum|version/name'):verifier()(wheel,checksums,'0.5.2rc2')
+
+def test_manual_release_context_requires_exact_source_and_confirmation():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "scripts" / "prepare_pypi_release.py"
+    spec = importlib.util.spec_from_file_location("prepare_release_context", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sha = "a" * 40
+    valid = {"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch",
+             "GITHUB_REPOSITORY":"kunaldrafts25/OriginSpan-MCP","RELEASE_REPO":"kunaldrafts25/OriginSpan-MCP",
+             "GITHUB_REF":"refs/heads/main","GITHUB_SHA":sha,"RELEASE_SOURCE_SHA":sha,
+             "RELEASE_TAG":"v0.5.2rc3","RELEASE_CHANNEL":"pypi","RELEASE_CONFIRMATION":"PUBLISH-PYPI-PRERELEASE"}
+    assert module.verify_context(valid,"0.5.2rc3") == ("v0.5.2rc3","kunaldrafts25/OriginSpan-MCP",sha,"pypi")
+    for key,value in (("GITHUB_EVENT_NAME","push"),("GITHUB_REF","refs/heads/develop/originspan-enterprise"),
+                      ("RELEASE_REPO","fork/OriginSpan-MCP"),("RELEASE_SOURCE_SHA","b"*40),
+                      ("RELEASE_TAG","v0.5.2rc2"),("RELEASE_CONFIRMATION","yes")):
+        with pytest.raises(ValueError,match="approved canonical main prerelease"):
+            module.verify_context({**valid,key:value},"0.5.2rc3")
+    with pytest.raises(ValueError):
+        module.verify_context(valid,"0.5.2")

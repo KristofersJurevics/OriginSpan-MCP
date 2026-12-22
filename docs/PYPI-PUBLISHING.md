@@ -2,7 +2,7 @@
 
 Repository: `kunaldrafts25/OriginSpan-MCP`. Python distribution: `originspan-mcp`.
 
-The workflow publishes the already released and checksummed wheel, preserving the exact GitHub release artifact rather than rebuilding a different wheel under the same version. No PyPI password or long-lived token is stored in this repository.
+The guarded manual workflow may publish only an already released, checksummed wheel with independently verified source-bound SLSA build attestation, preserving the exact release artifact rather than rebuilding it. Missing attestation stops publication. The source candidate rc3 is provisional pending exact candidate CI and registry uniqueness check; no tag or publication is created by this source change. No PyPI password or long-lived token is stored in this repository.
 
 ## Publisher status
 
@@ -29,8 +29,8 @@ This name is now registered. Use the current project's publisher settings for ma
 
 1. Ensure the GitHub release exists and includes a wheel plus `SHA256SUMS.txt`.
 2. In GitHub Actions, select **Publish verified wheel to PyPI**.
-3. Select **Run workflow**, use the approved `main` revision, and enter the new approved and previously unpublished release tag. `v0.5.2rc2` is already published.
-4. The preparation job checks that the tag is a published release, downloads its wheel, verifies the published checksum and wheel version, and runs strict metadata validation.
+3. Select **Run workflow**, use the approved `main` revision, enter the exact approved source SHA, tag and explicit `PUBLISH-PYPI-PRERELEASE` confirmation. `v0.5.2rc2` is already published.
+4. The preparation job checks that the tag is a published release, verifies its tag points at the selected current main SHA, confirms the new version is unlisted using official PyPI JSON, downloads its wheel, and verifies matching checksum/version and independently signed build provenance from the approved `.github/workflows/release.yml` signer for that source SHA and main ref; then runs strict metadata validation. The existing build workflow does not yet produce that provenance, so actual publishing remains blocked until separately approved attested release tooling and tests exist.
 5. The publishing job runs in GitHub environment `pypi`, obtains a short-lived publishing identity and uploads the checked artifact to PyPI with attestations.
 6. Check https://pypi.org/project/originspan-mcp/ and test the exact new version in a new virtual environment. This example installs the already published pilot version, not a new release:
 

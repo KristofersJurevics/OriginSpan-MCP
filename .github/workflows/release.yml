@@ -1,13 +1,23 @@
 name: Build pilot release
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed main source commit SHA
+        required: true
+      confirmation:
+        description: Type BUILD-PILOT-PRERELEASE only after approval
+        required: true
 permissions:
   contents: read
 jobs:
   windows-pilot:
+    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'BUILD-PILOT-PRERELEASE' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
