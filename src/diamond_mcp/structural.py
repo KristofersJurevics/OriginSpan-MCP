@@ -323,7 +323,7 @@ def scan_application(root: Path | str, *, trusted_root: Path | None = None, chec
                                 # parsing, never executed or presented as original text.
                                 parsed_query = re.sub(r"\?(\d+)", r":p\1", query)
                                 analysis = analyze_sql(parsed_query)
-                                analysis.update(query_language="SQL", original_expression=query,
+                                analysis.update(query_language="SQL",
                                                 parameter_normalization="JDBC ?N -> named :pN")
                                 sql_finding(analysis, rel, ref, f":{item.start_byte}")
                             elif query:

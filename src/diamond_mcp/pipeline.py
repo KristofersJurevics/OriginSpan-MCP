@@ -30,7 +30,7 @@ from .corpus import build_corpus, normalize
 from .sources import accepted, checked_path, redact, SKIP, SECRET_NAME
 from .structural import scan_application
 
-EXTRACTION_VERSION = "originspan-production-8"
+EXTRACTION_VERSION = "originspan-production-9-sql-metadata"
 MAX_PARSE_BYTES = int(getenv("DIAMOND_MAX_PARSE_BYTES", str(8 * 1024 * 1024)))
 
 
@@ -130,20 +130,13 @@ def source_files(root):
 
 
 def _sql_metadata(sql):
-    """Preserve query structure without exporting embedded literal values."""
-    import sqlglot
-    from sqlglot import exp
-    try:
-        parsed = sqlglot.parse(sql)
-        return ";\n".join(s.transform(lambda node: exp.Placeholder() if isinstance(node, exp.Literal) else node).sql()
-                          for s in parsed if s is not None)
-    except Exception:
-        return None
-
+    """Shared literal-free metadata renderer; no raw fallback."""
+    from .sql_intelligence import metadata_sql
+    return metadata_sql(sql)
 
 def parse_file(blob, relative, work_root):
     """Called in a parser process. Input is an immutable approved blob, not code to import."""
-    from .sql_intelligence import analyze_sql
+    from .sql_intelligence import analyze_sql, project_sql_analysis
     # Inherit the operator's private state-directory ACL. Python 3.13's Windows
     # mkdtemp(0700) ACL is incompatible with managed subprocess sandboxes.
     directory = Path(work_root) / ("parse-" + uuid.uuid4().hex)
@@ -182,8 +175,8 @@ def parse_file(blob, relative, work_root):
             gaps.append("SCIP locations are supplied compiler metadata; index freshness and source bindings require review")
         sql_units = []
         for query in structural["sql"]:
-            sql_units.append({"analysis": query, "line": query.get("evidence", {}).get("line") or 1,
-                              "language": query.get("query_language", "SQL"), "metadata_sql": ";\n".join(query.get("metadata_statements",[])) or None})
+            sql_units.append({"analysis": project_sql_analysis(query), "line": query.get("evidence", {}).get("line") or 1,
+                              "language": query.get("query_language", "SQL"), "metadata_sql": _sql_metadata(";\n".join(query.get("metadata_statements",[])))})
         for query in structural.get("non_sql_queries",[]):
             sql_units.append(dict(line=query.get("evidence",{}).get("line") or 1,language=query.get("query_language","UNKNOWN"),metadata_sql=None,metadata_expression=_sql_metadata(re.sub(r"\?(\d+)", r":p\1", query.get("expression", ""))),
                 analysis=dict(status="UNRESOLVED",limitations=[query.get("reason","ORM query language requires semantic bindings")],tables=[],columns=[])))
