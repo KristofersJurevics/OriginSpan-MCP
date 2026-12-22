@@ -210,7 +210,7 @@ def run_case(owner, runtime, state, n):
                    [round(query_rng.uniform(-1,1),6) for _ in range(DIM)]]
         timings = []
         measured = rejected = 0
-        for query in queries:
+        for query_id,query in enumerate(queries):
             oracle = independent_oracle(vectors, query)
             for limit in LIMITS:
                 exact_samples, strict_samples, recalls = [], [], []
@@ -229,9 +229,9 @@ def run_case(owner, runtime, state, n):
                     strict_samples.append(duration)
                     recalls.append(len(set(result)&set(oracle[:limit]))/limit)
                     measured += 1
-                timings.append({"limit":limit,"exact_ms":quantiles(exact_samples),
+                timings.append({"query_id":query_id,"limit":limit,"exact_ms":quantiles(exact_samples),
                     "strict_actual_index_ms":quantiles(strict_samples) if strict_samples else None,
-                    "recalls":recalls,"rejected_default_plan":3-len(recalls)})
+                    "set_recalls":recalls,"rejected_default_plan":3-len(recalls)})
         # Negative generic, stale identity, missing index, same-name drift.
         args=(worker,schema,index_name,identity,scope,table,buffer,expression,distance,dtype,queries[0],10)
         def must_reject(label, action):
@@ -255,7 +255,7 @@ def run_case(owner, runtime, state, n):
                 "rejected_default_plan":rejected,"timings":timings,"negative_cases":negatives,
                 "cross_session_visibility":"zero while accepted result transaction open" if measured else "accepted ANN plan not measured",
                 "index_bytes":index_bytes,
-                "retained_buffer_rows":0,"synthetic_only":True}
+                "retained_buffer_rows":0,"synthetic_only":True,"recall_kind":"unordered_candidate_set_only_Not_rank_qualified"}
     finally:
         for engine in (worker,operator):
             if engine is not None:
@@ -279,7 +279,8 @@ def main():
         cases=[run_case(owner,runtime,Path(directory),n) for n in SIZES]
     args.output.write_text(json.dumps({"revision":args.revision,"cases":cases,
         "limitations":"Synthetic unlogged buffer rolled back; not forensic erasure. Actual plan checked after executing, "
-        "no result returned on mismatch. No production selector, runtime DDL or performance guarantee."},indent=2)+"\n",encoding="utf-8")
+        "no result returned on mismatch. Buffer read has no ORDER BY; set recall only, not ranked ANN. "
+        "No production selector, runtime DDL or performance guarantee."},indent=2)+"\n",encoding="utf-8")
 
 
 if __name__=="__main__":

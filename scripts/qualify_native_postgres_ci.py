@@ -209,6 +209,53 @@ def assert_ann_research(receipt, revision):
           "no production approximation selector or SLA qualification.", flush=True)
 
 
+def assert_strict_ann_research(receipt, revision):
+    cases = receipt.get("cases", [])
+    if receipt.get("revision") != revision or len(cases) != 2 or {
+        (case["rows"], case["dimensions"]) for case in cases
+    } != {(1000, 32), (5000, 32)}:
+        raise ValueError("Incorrect bounded strict ANN receipt revision/scope")
+    for case in cases:
+        if (case["synthetic_only"] is not True or case["query_vectors"] != 3
+                or case["retained_buffer_rows"] != 0
+                or case["recall_kind"] != "unordered_candidate_set_only_Not_rank_qualified"
+                or set(case["negative_cases"]) != {"generic_plan", "stale_identity", "missing_index", "same_name_wrong_index"}
+                or not 0 < case["index_bytes"] <= 64*1024**2):
+            raise ValueError("Strict ANN negative, scope or rollback evidence missing")
+        timings = case["timings"]
+        if len(timings) != 6 or {(item["query_id"], item["limit"]) for item in timings} != {
+                (query, limit) for query in range(3) for limit in (10, 50)}:
+            raise ValueError("Incomplete strict ANN query coverage")
+        measured = rejected = 0
+        for row in timings:
+            recalls = row["set_recalls"]
+            strict = row["strict_actual_index_ms"]
+            if row["exact_ms"]["samples"] != 3 or row["rejected_default_plan"] != 3-len(recalls):
+                raise ValueError("Incomplete exact or strict measurement accounting")
+            if recalls:
+                if (strict is None or strict["samples"] != len(recalls)
+                        or any(not isinstance(r,(int,float)) or not math.isfinite(r) or not 0 <= r <= 1 for r in recalls)):
+                    raise ValueError("Invalid strict actual-index set-recall or timing receipt")
+            elif strict is not None:
+                raise ValueError("Rejected plan incorrectly presented as actual ANN latency")
+            measured += len(recalls)
+            rejected += row["rejected_default_plan"]
+            print(json.dumps({"strict_ann_synthetic_rows":case["rows"],"dimensions":case["dimensions"],
+                "query_id":row["query_id"],"limit":row["limit"],"exact_ms":row["exact_ms"],
+                "strict_actual_index_total_ms":strict,"unordered_candidate_set_recalls":recalls,
+                "rejected_default_plan":row["rejected_default_plan"],
+                "ranking_qualified":False}), flush=True)
+        if measured != case["measured"] or rejected != case["rejected_default_plan"] or measured + rejected != 18:
+            raise ValueError("Strict ANN aggregate count mismatch")
+        if measured and case["cross_session_visibility"] != "zero while accepted result transaction open":
+            raise ValueError("Missing accepted actual execution visibility check")
+        print(json.dumps({"strict_ann_synthetic_rows":case["rows"],"measured_actual_index":measured,
+            "rejected_default_plan":rejected,"negative_cases":case["negative_cases"],
+            "retained_buffer_rows":case["retained_buffer_rows"],"index_bytes":case["index_bytes"],
+            "cross_session_visibility":case["cross_session_visibility"],
+            "qualification":"unordered set only; no production ANN selector or ranking claim"}), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-disposable-ci", required=True, action="store_true")
@@ -262,6 +309,11 @@ def main():
                  "--revision", revision, "--output", ann_output],
                 env=env, timeout=90, passwords=passwords, report=True)
             assert_ann_research(json.loads(ann_output.read_text(encoding="utf-8")), revision)
+            strict_output = work / "strict-ann-research.json"
+            run([sys.executable, "scripts/research_scoped_hnsw_strict.py", "--confirm-disposable",
+                 "--revision", revision, "--output", strict_output],
+                env=env, timeout=150, passwords=passwords, report=True)
+            assert_strict_ann_research(json.loads(strict_output.read_text(encoding="utf-8")), revision)
     except Exception as exc:
         # Generated passwords are never included in CI diagnostics.
         print(sanitise(str(exc), passwords), file=sys.stderr)
