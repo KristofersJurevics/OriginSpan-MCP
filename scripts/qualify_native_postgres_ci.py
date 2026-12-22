@@ -258,6 +258,34 @@ def assert_strict_ann_research(receipt, revision):
             "qualification":"unordered set only; no production ANN selector or ranking claim"}), flush=True)
 
 
+def assert_paired_exact(receipt, revision):
+    cases = receipt.get("cases", [])
+    if receipt.get("revision") != revision or len(cases) != 4 or {
+        (case["target_rows"], case["dimensions"]) for case in cases
+    } != {(1000,32),(1000,384),(5000,32),(5000,384)}:
+        raise ValueError("Incorrect bounded paired exact receipt revision/scope")
+    for case in cases:
+        if (case["oracle_exact_before_and_every_pair_after_foreign_rows"] is not True
+                or case["balanced_order"] != {"AB":15,"BA":15}
+                or not 0 < case["scope_storage_bytes"] <= 256*1024**2):
+            raise ValueError("Paired exact authority/oracle/order/storage evidence incomplete")
+        cells=case["cells"]
+        if len(cells)!=6 or {(c["query_id"],c["limit"]) for c in cells}!={(q,k) for q in range(3) for k in (10,50)}:
+            raise ValueError("Incomplete paired exact question/limit cells")
+        for row in [case["aggregate"],*cells]:
+            expected=30 if row is case["aggregate"] else 5
+            if (row["pairs"]!=expected or row["actual_cursor_calls_A"]!=5 or row["actual_cursor_calls_B"]!=4
+                    or row["B_faster_pairs"]+row["B_slower_pairs"]+row["tied_pairs"]!=expected
+                    or any(row[k]["samples"]!=expected for k in ("A_historical_ms","B_current_ms","paired_B_minus_A_ms"))
+                    or not math.isfinite(row["median_paired_delta_ms"])):
+                raise ValueError("Incomplete paired exact timing/cursor count evidence")
+        print(json.dumps({"paired_exact_rows":case["target_rows"],"dimensions":case["dimensions"],
+            "foreign_rows":case["foreign_rows"],"scope_storage_bytes":case["scope_storage_bytes"],
+            "balanced_order":case["balanced_order"],"aggregate":case["aggregate"],"cells":cells,
+            "independent_oracle_every_pair":True,
+            "qualification":"synthetic same-run paired loopback timings; not SLA"}),flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-disposable-ci", required=True, action="store_true")
@@ -316,6 +344,11 @@ def main():
                  "--revision", revision, "--output", strict_output],
                 env=env, timeout=150, passwords=passwords, report=True)
             assert_strict_ann_research(json.loads(strict_output.read_text(encoding="utf-8")), revision)
+            paired_output = work / "paired-exact.json"
+            run([sys.executable, "scripts/benchmark_exact_paired.py", "--confirm-disposable",
+                 "--revision", revision, "--output", paired_output],
+                env=env, timeout=150, passwords=passwords, report=True)
+            assert_paired_exact(json.loads(paired_output.read_text(encoding="utf-8")), revision)
     except Exception as exc:
         # Generated passwords are never included in CI diagnostics.
         print(sanitise(str(exc), passwords), file=sys.stderr)
