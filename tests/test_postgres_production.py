@@ -23,7 +23,10 @@ def test_real_pgvector_leases_native_search_and_physical_project_isolation(tmp_p
     (source/"schema.sql").write_text("CREATE TABLE person (id INT,dob DATE);")
     (source/"dictionary.md").write_text("dob is a date of birth for a person")
     config=Config(tmp_path/"state",(source,),database_url=URL,shared=True)
-    e=DiscoveryService(config,Embeddings(),migrate=True)
+    migration=DiscoveryService(config,Embeddings(),migrate=True)
+    migration.store.engine.dispose()
+    # Shared workers must open the already-migrated schema without legacy DDL.
+    e=DiscoveryService(config,Embeddings())
     # Managed source registration is an operator operation; shared MCP clients
     # still cannot supply arbitrary server paths.
     config.shared=False

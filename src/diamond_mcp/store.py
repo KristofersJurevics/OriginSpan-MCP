@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import uuid
 
-from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Integer, select, text
+from sqlalchemy import create_engine, inspect, MetaData, Table, Column, String, Text, Integer, select, text
 
 metadata = MetaData()
 objects = Table("discovery_objects", metadata,
@@ -42,10 +42,15 @@ def uid():
 
 
 class Store:
-    def __init__(self, url: str):
+    def __init__(self, url: str, *, initialize=True):
         self.url = url
         self.engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30}
                                     if url.startswith("sqlite") else {}, pool_pre_ping=True)
+        if initialize:
+            self.initialize_schema()
+
+    def initialize_schema(self):
+        """Explicit migration/local setup path; never called by shared startup."""
         metadata.create_all(self.engine)
         if self.engine.dialect.name == "sqlite":
             with self.engine.begin() as conn:
@@ -54,6 +59,25 @@ class Store:
         else:
             with self.engine.begin() as conn:
                 conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS discovery_text_idx ON discovery_evidence USING GIN (to_tsvector('simple', body))")
+
+    def validate_schema(self):
+        """Check legacy storage without creating tables, indexes or changing WAL."""
+        with self.engine.connect() as conn:
+            inspector = inspect(conn)
+            ready = all(inspector.has_table(table.name) for table in metadata.tables.values())
+            if ready and self.engine.dialect.name == "sqlite":
+                ready = inspector.has_table("discovery_fts")
+            elif ready and self.engine.dialect.name == "postgresql":
+                # Check the index on the actual table resolved by this connection's
+                # search path; the role only needs read access to system metadata.
+                ready = conn.execute(text(
+                    "SELECT EXISTS (SELECT 1 FROM pg_index idx "
+                    "JOIN pg_class ix ON ix.oid=idx.indexrelid "
+                    "WHERE idx.indrelid=to_regclass('discovery_evidence') "
+                    "AND ix.relname='discovery_text_idx' AND idx.indisvalid)"
+                )).scalar_one()
+            if not ready:
+                raise ValueError("Legacy discovery storage is incomplete; run originspan migrate before starting shared discovery workers")
 
     def put(self, project, app, kind, id_, payload):
         with self.engine.begin() as conn:

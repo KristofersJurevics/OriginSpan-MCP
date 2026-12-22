@@ -56,10 +56,11 @@ class Cancelled(Exception):
 
 
 class Engine:
-    def __init__(self, config: Config, embeddings=None):
+    def __init__(self, config: Config, embeddings=None, *, initialize_store=True):
         self.config = config
         config.state.mkdir(parents=True, exist_ok=True)
-        self.store = Store(config.database_url or "sqlite:///" + (config.state / "state.sqlite").as_posix())
+        self.store = Store(config.database_url or "sqlite:///" + (config.state / "state.sqlite").as_posix(),
+                           initialize=initialize_store)
         approved_model = config.state / "models" / "multilingual-e5-small"
         model_path = config.model_path or (str(approved_model) if (approved_model / "diamond-model.json").is_file() else None)
         if getenv("DIAMOND_NEURAL_ENABLED","true").lower()=="false":

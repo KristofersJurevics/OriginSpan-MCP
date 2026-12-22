@@ -25,8 +25,19 @@ from .evidence_projection import public_evidence
 
 class DiscoveryService(LegacyEngine):
     def __init__(self, config, embeddings=None, *, migrate=None):
-        super().__init__(config, embeddings)
-        self.catalog = Catalog(self.store.engine, migrate=not config.shared if migrate is None else migrate)
+        # Bind both storage components to one engine before any legacy DDL.
+        # In shared runtime mode the schema must already have been migrated.
+        super().__init__(config, embeddings, initialize_store=False)
+        should_migrate = not config.shared if migrate is None else migrate
+        try:
+            self.catalog = Catalog(self.store.engine, migrate=should_migrate)
+            if should_migrate:
+                self.store.initialize_schema()
+            else:
+                self.store.validate_schema()
+        except Exception:
+            self.store.engine.dispose()
+            raise
         self.native_vectors = getenv("DIAMOND_PGVECTOR", "false").lower() == "true"
         self.retrieval = Retrieval(self.catalog, self.native_vectors)
         self.pipeline = Pipeline(self.catalog, config, self.embeddings)
