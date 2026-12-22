@@ -19,3 +19,7 @@ jobs:
       - run: python -m pip install '.[test]'
       - run: python -m pytest -q
       - run: python scripts/validate_render.py
+
+      - name: Qualify installed wheel and local MCP
+        timeout-minutes: 8
+        run: python scripts/qualify_installed_package.py
