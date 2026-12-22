@@ -4,7 +4,7 @@ OriginSpan exposes persistent source evidence through MCP and adds optional loca
 
 ## Public distribution repository
 
-This release is maintained in `kunaldrafts25/OriginSpan-MCP`, separate from the original deployment repository. It adds package metadata and a checksum-verified PyPI publishing workflow. PyPI publication requires the owner to configure a pending trusted publisher; no registry publication is claimed before that connection.
+This release is maintained in `kunaldrafts25/OriginSpan-MCP`, separate from the original deployment repository. It adds package metadata and a checksum-verified PyPI publishing workflow. The original release preparation required the owner to configure Trusted Publishing. **Distribution update (2026-12-22):** [PyPI 0.5.2rc2](https://pypi.org/project/originspan-mcp/0.5.2rc2/) is published (November 4, 2026). PyPI records a Trusted Publishing attestation and the same SHA-256 digest as the GitHub wheel asset: `0cadf908c7003645672b04efbdecba0f7527a2c60c94ae8a71f8b1e47054cc87`. The old published wheel's long description still mentions a pending connection; this source-document correction does not alter the immutable released wheel or authorize a new publication. Artifact metadata was checked, not a fresh byte-level verification.
 
 ## Included
 

@@ -1,0 +1,19 @@
+name: Private maintainer contact request
+description: Request a private contact route without posting details.
+title: "Private maintainer contact request"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This request is public.** Do not explain why you need contact.
+        Do not include technical details, security reports, personal information,
+        employer/customer data, screenshots, logs, links, or attachments.
+        Use the confirmation only; wait for a maintainer to arrange a suitable
+        private channel before sharing any details.
+  - type: checkboxes
+    id: request
+    attributes:
+      label: Request contact
+      options:
+        - label: I request a private maintainer contact route and will not post any details here.
+          required: true

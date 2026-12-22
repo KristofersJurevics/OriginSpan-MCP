@@ -1,0 +1,43 @@
+name: Synthetic or licensed public fixture
+description: Propose a small, verifiable test example for discovery or lineage.
+title: "[Fixture] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Use only wholly synthetic examples or clearly
+        licensed public source. Never paste private source, real record values,
+        credentials, or sensitive paths. Security reports follow SECURITY.md.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Fixture area
+      options:
+        - SQL or ORM lineage
+        - Source relationship or symbol
+        - Metadata or ambiguous field meaning
+        - MCP or CLI behavior
+        - Documentation or viewer behavior
+    validations:
+      required: true
+  - type: textarea
+    id: minimal
+    attributes:
+      label: Proposed minimal fixture
+      description: Describe generated source or provide public revision and license/attribution if applicable. No archive or private data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Exact expected evidence and expected gaps
+      description: Specify facts, paths/relationships, value versus selection lineage when relevant, and what should remain unknown.
+    validations:
+      required: true
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Fixture provenance
+      options:
+        - label: I have the right to share this fixture; it contains no private or real customer records.
+          required: true

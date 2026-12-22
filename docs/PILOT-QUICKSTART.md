@@ -92,4 +92,4 @@ Report issues with version, OS/Python, sanitized error and receipt source commit
 
 ## Package registry publishing
 
-The public distribution repository is https://github.com/kunaldrafts25/OriginSpan-MCP. See [PyPI publishing](PYPI-PUBLISHING.md) for the one-time account connection; the registry package is not published until that setup is completed.
+The public distribution repository is https://github.com/kunaldrafts25/OriginSpan-MCP. The pilot wheel is now available on [PyPI](https://pypi.org/project/originspan-mcp/0.5.2rc2/) (published November 4, 2026, with Trusted Publishing provenance). The Windows offline ZIP remains separate and does not bundle local model/runtime assets. See [PyPI publishing](PYPI-PUBLISHING.md) for historical setup and authorized future release maintenance.

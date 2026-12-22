@@ -178,6 +178,8 @@ See [project activity metrics](docs/PROJECT_ACTIVITY.md) for the meaning and lim
 
 Good issue reports include the version, language/framework, sanitized source pattern, expected evidence and actual result. A tiny reproducible example beats a mystery screenshot.
 
+Want to contribute? Start with the [contribution guide](CONTRIBUTING.md) and [candidate roadmap](docs/CONTRIBUTOR-ROADMAP.md). Read the [security policy](SECURITY.md) for private reporting; never include vulnerability details in public issues.
+
 ## Built by Kunal Singh
 
 Created and maintained by **[Kunal Singh](https://github.com/kunaldrafts25)**.

@@ -4,7 +4,11 @@ Repository: `kunaldrafts25/OriginSpan-MCP`. Python distribution: `originspan-mcp
 
 The workflow publishes the already released and checksummed wheel, preserving the exact GitHub release artifact rather than rebuilding a different wheel under the same version. No PyPI password or long-lived token is stored in this repository.
 
-## One time account setup
+## Publisher status
+
+The project is already published: [originspan-mcp 0.5.2rc2](https://pypi.org/project/originspan-mcp/0.5.2rc2/) was uploaded using Trusted Publishing on 2026-11-04. The published wheel checksum matches the GitHub release asset metadata. Do **not** register a duplicate project or upload this version again. The following is historical first-time setup context; use the existing project's approved publisher settings for subsequent releases. Publishing requires maintainer authorization and validated new-version artifacts.
+
+## Historical one-time account setup
 
 1. Create your own account at https://pypi.org/account/register/ and verify your email.
 2. Configure PyPI account two-factor authentication as required by PyPI.
@@ -19,16 +23,16 @@ The workflow publishes the already released and checksummed wheel, preserving th
 | Workflow filename | `publish-pypi.yml` |
 | Environment | `pypi` |
 
-The name was available during setup but is not reserved until PyPI accepts the publisher/project. Recheck if someone else registers it. If the project already exists under your ownership, use its project publisher settings instead.
+This name is now registered. Use the current project's publisher settings for maintenance; do not recreate a pending publisher for the already registered name.
 
 ## Publish
 
 1. Ensure the GitHub release exists and includes a wheel plus `SHA256SUMS.txt`.
 2. In GitHub Actions, select **Publish verified wheel to PyPI**.
-3. Select **Run workflow**, use branch `main`, and enter release tag `v0.5.2rc2`.
+3. Select **Run workflow**, use the approved `main` revision, and enter the new approved and previously unpublished release tag. `v0.5.2rc2` is already published.
 4. The preparation job checks that the tag is a published release, downloads its wheel, verifies the published checksum and wheel version, and runs strict metadata validation.
 5. The publishing job runs in GitHub environment `pypi`, obtains a short-lived publishing identity and uploads the checked artifact to PyPI with attestations.
-6. Check https://pypi.org/project/originspan-mcp/ and test in a new virtual environment:
+6. Check https://pypi.org/project/originspan-mcp/ and test the exact new version in a new virtual environment. This example installs the already published pilot version, not a new release:
 
 ```console
 python -m pip install originspan-mcp==0.5.2rc2

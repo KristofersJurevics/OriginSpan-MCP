@@ -1,0 +1,47 @@
+name: Feature or roadmap proposal
+description: Propose one scoped public improvement to OriginSpan.
+title: "[Proposal] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This public form is for product ideas, not vulnerabilities or private
+        datasets. Read the [contributor roadmap](https://github.com/kunaldrafts25/OriginSpan-MCP/blob/main/docs/CONTRIBUTOR-ROADMAP.md).
+        Do not include credentials, employer/customer information, or proprietary examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and intended user
+      description: What concrete discovery task is difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should be added, and what is explicitly out of scope?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Proposed acceptance test or example
+      description: A verifiable synthetic fixture or public licensed example, expected evidence and coverage gaps.
+    validations:
+      required: true
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: Are you interested in contributing?
+      options:
+        - I am proposing an idea
+        - I could help with fixtures or documentation
+        - I could implement a small scoped change
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Public disclosure
+      options:
+        - label: This proposal contains no private or sensitive information and makes no unverified performance claim.
+          required: true

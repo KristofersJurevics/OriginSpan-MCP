@@ -1,0 +1,52 @@
+name: Reproducible bug
+description: Report a non-security defect using a public or synthetic fixture.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is **public**. Do not report vulnerabilities here.
+        Follow [SECURITY.md](https://github.com/kunaldrafts25/OriginSpan-MCP/blob/main/SECURITY.md)
+        for a private handoff. Never include credentials, employer/customer source,
+        real records, private logs, proprietary mappings, or sensitive paths.
+  - type: input
+    id: version
+    attributes:
+      label: OriginSpan version or public source revision
+      placeholder: 0.5.2rc2
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Python version and local installation mode
+      placeholder: Windows x64, Python 3.13, local wheel
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal public or synthetic reproduction
+      description: Include safe steps, a short generated fixture or a public licensed repository revision. Do not run other people's deployments.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and observed behavior
+      description: Separate the exact evidence or error from your interpretation. Remove private identifiers and sensitive values.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Local checks and gaps
+      description: Commands/results or constraints. Never claim tests you did not run.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Public disclosure
+      options:
+        - label: I used only approved public or synthetic inputs and removed private data; this is not a vulnerability report.
+          required: true
