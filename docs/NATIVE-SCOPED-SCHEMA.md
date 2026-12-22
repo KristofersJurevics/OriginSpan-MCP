@@ -45,3 +45,14 @@ backfill, rollback of data written after a future cutover, and HNSW scale
 qualification remain open. Do not grant new privileges or advertise this
 preparation as an operational least-privilege vector backend.
 
+## Internal DML preparation
+
+The internal scoped vector component uses fenced catalog transactions, reads
+only the already-written vector metadata of the exact evidence chunk IDs,
+validates finite nonzero float32 vectors and immutable admitted model profile,
+and writes static composite-key rows. Finalization checks scoped presence and
+vector equality; queries materialize the scope before exact cosine ranking.
+This component is deliberately **not connected to the CLI/API/worker runtime**
+yet. Mixed-backend queue routing, atomic pipeline integration, backend labels,
+historical snapshot migration, and end-to-end worker qualification are separate
+gates. No existing runtime configuration selects this component.
