@@ -31,10 +31,14 @@ class NativeScopedSchema:
             "d3_native_embeddings_nonzero_ck": "c",
         },
     }
-    _COLUMNS = {
-        SCOPES: {"project", "app", "job", "dimensions", "profile_digest"},
-        EMBEDDINGS: {"project", "app", "job", "id", "dimensions", "profile_digest", "embedding"},
-    }
+    _SCOPE_KEYS = ("project", "app", "job")
+    _PROFILE_KEYS = _SCOPE_KEYS + ("dimensions", "profile_digest")
+    _CHUNK_KEYS = _SCOPE_KEYS + ("id",)
+    _SCOPE_COLUMNS = {"project": ("varchar", 124), "app": ("varchar", 84),
+                      "job": ("varchar", 68), "dimensions": ("int4", -1),
+                      "profile_digest": ("varchar", 68)}
+    _EMBEDDING_COLUMNS = {**_SCOPE_COLUMNS, "id": ("varchar", 104), "embedding": ("vector", -1)}
+
 
     def __init__(self, engine):
         self.engine = engine
@@ -48,6 +52,11 @@ class NativeScopedSchema:
 
     @staticmethod
     def _binding(conn):
+        major = int(conn.execute(text(
+            "SELECT pg_catalog.current_setting('server_version_num')"
+        )).scalar_one()) // 10000
+        if major != 16:
+            raise ValueError("Scoped native vector schema validation is qualified for PostgreSQL 16 only")
         app_schema = conn.execute(text("SELECT pg_catalog.current_schema()")).scalar_one()
         extension_schema = conn.execute(text(
             "SELECT n.nspname FROM pg_catalog.pg_extension e "
@@ -66,7 +75,7 @@ class NativeScopedSchema:
                 raise ValueError("Discovery catalog search path does not resolve to the current application schema")
         return app_schema, extension_schema
 
-    def _check(self, conn, app_schema, *, allow_missing):
+    def _check(self, conn, app_schema, extension_schema, *, allow_missing):
         inspector = inspect(conn)
         current = None
         if inspector.has_table("diamond_schema", schema=app_schema):
@@ -88,30 +97,164 @@ class NativeScopedSchema:
             raise ValueError("Unsupported native vector schema version; database was left unchanged")
         if not all(present.values()):
             raise ValueError("Native vector schema is incomplete; inspect operator migration state")
-        self._validate_tables(conn, app_schema)
+        self._validate_tables(conn, app_schema, extension_schema)
         return current
 
-    def _validate_tables(self, conn, app_schema):
-        for name, required in self._CONSTRAINTS.items():
-            qualified = self._qualified(conn, app_schema, name)
-            observed_columns = set(conn.execute(text(
-                "SELECT attname FROM pg_catalog.pg_attribute WHERE attrelid=pg_catalog.to_regclass(:name) "
-                "AND attnum>0 AND NOT attisdropped"
-            ), {"name": qualified}).scalars())
-            observed_constraints = dict(conn.execute(text(
-                "SELECT conname,contype::text FROM pg_catalog.pg_constraint "
-                "WHERE conrelid=pg_catalog.to_regclass(:name) AND convalidated"
-            ), {"name": qualified}).all())
-            if observed_columns != self._COLUMNS[name] or any(
-                observed_constraints.get(key) != value for key, value in required.items()
+    @staticmethod
+    def _drift():
+        raise ValueError("Native vector schema definition drift; operator inspection required")
+
+    def _relation(self, conn, app_schema, name):
+        row = conn.execute(text(
+            "SELECT c.oid::bigint AS oid,c.relkind::text AS kind,c.relpersistence::text AS persistence "
+            "FROM pg_catalog.pg_class c WHERE c.oid=pg_catalog.to_regclass(:name)"
+        ), {"name": self._qualified(conn, app_schema, name)}).mappings().one_or_none()
+        if row is None or row["kind"] != "r" or row["persistence"] != "p":
+            self._drift()
+        return row["oid"]
+
+    @staticmethod
+    def _attributes(conn, oid):
+        rows = conn.execute(text(
+            "SELECT a.attnum,a.attname,n.nspname AS type_schema,t.typname,a.atttypmod,"
+            "a.attnotnull,a.attidentity::text,a.attgenerated::text,a.atthasdef,"
+            "a.attcollation::bigint,t.typcollation::bigint "
+            "FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid "
+            "JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace "
+            "WHERE a.attrelid=:oid AND a.attnum>0 AND NOT a.attisdropped"
+        ), {"oid": oid}).mappings()
+        return {row["attname"]: dict(row) for row in rows}
+
+    def _validate_columns(self, attributes, expected, extension_schema):
+        if attributes.keys() != expected.keys():
+            self._drift()
+        for name, (typname, typmod) in expected.items():
+            col = attributes[name]
+            type_schema = extension_schema if typname == "vector" else "pg_catalog"
+            if not (
+                (col["type_schema"], col["typname"], col["atttypmod"]) == (type_schema, typname, typmod)
+                and col["attnotnull"] and not col["attidentity"] and not col["attgenerated"]
+                and not col["atthasdef"] and col["attcollation"] == col["typcollation"]
             ):
-                raise ValueError("Native vector schema constraints or columns are incomplete")
+                self._drift()
+
+    def _key(self, attributes, names):
+        if any(name not in attributes for name in names):
+            self._drift()
+        return [attributes[name]["attnum"] for name in names]
+
+    def _validate_index(self, conn, index_oid, relation_oid, attrs, names, *, primary, name=None):
+        row = conn.execute(text(
+            "SELECT ic.relname,i.indrelid::bigint,i.indkey::smallint[] AS keys,"
+            "i.indoption::smallint[] AS options,i.indcollation::oid[] AS collations,"
+            "i.indisprimary,i.indisunique,i.indisvalid,i.indisready,i.indislive,"
+            "i.indnullsnotdistinct,i.indnatts,i.indnkeyatts,am.amname,"
+            "i.indpred IS NULL AND i.indexprs IS NULL AS plain,"
+            "(SELECT pg_catalog.bool_and(op.opcdefault) FROM "
+            "pg_catalog.unnest(i.indclass::oid[]) AS oid_list(oid) "
+            "JOIN pg_catalog.pg_opclass op ON op.oid=oid_list.oid) AS default_ops "
+            "FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class ic ON ic.oid=i.indexrelid "
+            "JOIN pg_catalog.pg_am am ON am.oid=ic.relam WHERE i.indexrelid=:oid"
+        ), {"oid": index_oid}).mappings().one_or_none()
+        keys = self._key(attrs, names)
+        collations = [attrs[col]["attcollation"] for col in names]
+        if row is None or not (
+            (name is None or row["relname"] == name)
+            and row["indrelid"] == relation_oid and row["keys"] == keys
+            and row["collations"] == collations and row["options"] == [0] * len(keys)
+            and row["indnatts"] == row["indnkeyatts"] == len(keys)
+            and row["amname"] == "btree" and row["indisprimary"] == primary
+            and row["indisunique"] and row["indisvalid"] and row["indisready"] and row["indislive"]
+            and not row["indnullsnotdistinct"] and row["plain"] and row["default_ops"]
+        ):
+            self._drift()
+
+    @staticmethod
+    def _constraints(conn, oid):
+        rows = conn.execute(text(
+            "SELECT conname,contype::text,convalidated,condeferrable,condeferred,"
+            "conislocal,coninhcount,conparentid::bigint,connoinherit,conkey,confkey,"
+            "confrelid::bigint,conindid::bigint,confupdtype::text,confdeltype::text,confmatchtype::text,"
+            "pg_catalog.pg_get_expr(conbin,conrelid,false) AS check_expr "
+            "FROM pg_catalog.pg_constraint WHERE conrelid=:oid"
+        ), {"oid": oid}).mappings()
+        return {row["conname"]: dict(row) for row in rows}
+
+    def _validate_tables(self, conn, app_schema, extension_schema):
+        names = (self.SCOPES, self.EMBEDDINGS, "d3_jobs", "d3_chunks")
+        relations = {name: self._relation(conn, app_schema, name) for name in names}
+        attrs = {name: self._attributes(conn, oid) for name, oid in relations.items()}
+        self._validate_columns(attrs[self.SCOPES], self._SCOPE_COLUMNS, extension_schema)
+        self._validate_columns(attrs[self.EMBEDDINGS], self._EMBEDDING_COLUMNS, extension_schema)
+
+        # PostgreSQL 16 deparses CHECK expressions canonically. A savepoint
+        # restores the caller's search path even on rollback; with only
+        # pg_catalog visible, extension functions are deterministically qualified.
+        with conn.begin_nested() as stable_path:
+            conn.execute(text("SELECT pg_catalog.set_config('search_path','pg_catalog',true)"))
+            qualifier = conn.execute(text("SELECT pg_catalog.quote_ident(:schema)"),
+                                      {"schema": extension_schema}).scalar_one()
+            prefix = "" if extension_schema == "pg_catalog" else qualifier + "."
+            sets = {name: self._constraints(conn, relations[name]) for name in self._CONSTRAINTS}
+            stable_path.rollback()
+
+        checks = {
+            "d3_native_scopes_dimensions_ck": "((dimensions >= 1) AND (dimensions <= 2000))",
+            "d3_native_scopes_profile_ck": "((profile_digest)::text ~ '^[0-9a-f]{64}$'::text)",
+            "d3_native_embeddings_dimensions_ck":
+                f"(((dimensions >= 1) AND (dimensions <= 2000)) AND ({prefix}vector_dims(embedding) = dimensions))",
+            "d3_native_embeddings_nonzero_ck":
+                f"({prefix}vector_norm(embedding) > (0)::double precision)",
+        }
+        keys = {
+            "d3_native_scopes_pk": self._SCOPE_KEYS,
+            "d3_native_scopes_profile_key": self._PROFILE_KEYS,
+            "d3_native_embeddings_pk": self._CHUNK_KEYS,
+        }
+        foreign_keys = {
+            "d3_native_scopes_job_fk": (self._SCOPE_KEYS, "d3_jobs", ("project", "app", "id"), False, self.JOBS_INDEX),
+            "d3_native_embeddings_scope_fk": (self._PROFILE_KEYS, self.SCOPES, self._PROFILE_KEYS,
+                                               False, "d3_native_scopes_profile_key"),
+            "d3_native_embeddings_chunk_fk": (self._CHUNK_KEYS, "d3_chunks", self._CHUNK_KEYS, True, None),
+        }
+
+        for table, required in self._CONSTRAINTS.items():
+            observed = sets[table]
+            if observed.keys() != required.keys():
+                self._drift()
+            for name, kind in required.items():
+                constraint = observed[name]
+                if not (constraint["contype"] == kind and constraint["convalidated"]
+                        and not constraint["condeferrable"] and not constraint["condeferred"]
+                        and constraint["conislocal"] and not constraint["coninhcount"]
+                        and not constraint["conparentid"]):
+                    self._drift()
+                if kind == "c":
+                    if constraint["connoinherit"] or constraint["check_expr"] != checks[name]:
+                        self._drift()
+                elif kind in {"p", "u"}:
+                    if constraint["conkey"] != self._key(attrs[table], keys[name]):
+                        self._drift()
+                    self._validate_index(conn, constraint["conindid"], relations[table], attrs[table],
+                                         keys[name], primary=kind == "p", name=name)
+                else:
+                    local, target, remote, primary, index_name = foreign_keys[name]
+                    if not (
+                        constraint["conkey"] == self._key(attrs[table], local)
+                        and constraint["confrelid"] == relations[target]
+                        and constraint["confkey"] == self._key(attrs[target], remote)
+                        and (constraint["confupdtype"], constraint["confdeltype"], constraint["confmatchtype"])
+                            == ("a", "a", "s")
+                    ):
+                        self._drift()
+                    self._validate_index(conn, constraint["conindid"], relations[target], attrs[target],
+                                         remote, primary=primary, name=index_name)
 
     def preflight(self, *, allow_missing=False):
         """Read-only validation; unknown or partial schema never triggers DDL."""
         with self.engine.connect() as conn:
-            app_schema, _ = self._binding(conn)
-            return self._check(conn, app_schema, allow_missing=allow_missing)
+            app_schema, extension_schema = self._binding(conn)
+            return self._check(conn, app_schema, extension_schema, allow_missing=allow_missing)
 
     def provision(self):
         """One transactional, idempotent operator migration of empty static tables."""
@@ -119,7 +262,7 @@ class NativeScopedSchema:
             app_schema, extension_schema = self._binding(conn)
             conn.execute(text("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(:scope,0))"),
                          {"scope": f"originspan:native_vectors:{app_schema}"})
-            current = self._check(conn, app_schema, allow_missing=True)
+            current = self._check(conn, app_schema, extension_schema, allow_missing=True)
             if current == self.VERSION:
                 return current
             inspector = inspect(conn)
@@ -168,8 +311,9 @@ class NativeScopedSchema:
                     CONSTRAINT d3_native_embeddings_nonzero_ck CHECK ({norm}(embedding)>0)
                 )
             """)
-            self._validate_tables(conn, app_schema)
+            self._validate_tables(conn, app_schema, extension_schema)
             version_table = self._qualified(conn, app_schema, "diamond_schema")
             conn.execute(text(f"INSERT INTO {version_table} (component,version) VALUES (:component,:version)"),
                          {"component": self.COMPONENT, "version": self.VERSION})
             return self.VERSION
+

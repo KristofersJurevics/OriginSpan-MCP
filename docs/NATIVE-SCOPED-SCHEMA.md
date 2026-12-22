@@ -18,6 +18,16 @@ No existing native tables or evidence are dropped, copied or backfilled.
    `native_vector_schema: 1` after provisioning. Repeating it is idempotent.
    The command does not install the extension or switch any runtime backend.
 
+Native schema validation is qualified for PostgreSQL 16 (verified 16.16);
+other majors are rejected until their catalog/deparser behavior is tested.
+Preflight checks the actual native relations, column types and nullability,
+ordered keys and referenced relations, validated foreign/check constraints,
+and backing index definitions. CHECK expressions are compared against the
+code-owned PostgreSQL 16 deparse under a transaction-local controlled search
+path. Definition drift is rejected without automatic repair. This validates
+the native schema and its referenced keys, not every legacy catalog table or
+a compromised schema-owning administrator.
+
 The native component is versioned separately in `diamond_schema`. Missing
 pgvector, split catalog search paths, unknown schema versions, and unversioned
 or incomplete native tables are rejected rather than automatically repaired.
@@ -34,3 +44,4 @@ profile consistency, and pass no-CREATE runtime and isolation tests. Historical
 backfill, rollback of data written after a future cutover, and HNSW scale
 qualification remain open. Do not grant new privileges or advertise this
 preparation as an operational least-privilege vector backend.
+

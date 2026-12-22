@@ -122,3 +122,94 @@ def test_unsupported_native_component_rejected_before_legacy_ddl(tmp_path):
             quoted = conn.dialect.identifier_preparer.quote_identifier(schema_name)
             conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {quoted} CASCADE")
         engine.dispose()
+
+
+@real_pg
+@pytest.mark.parametrize("mutation", [
+    "same_name_check",
+    "nullable_embedding",
+    "vector_typmod",
+    "varchar_typmod",
+    "wrong_fk_columns",
+    "deferrable_fk",
+    "wrong_pk_order",
+    "wrong_job_index_order",
+])
+def test_native_definition_drift_rejected_without_repair(tmp_path, mutation):
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine as SQLAlchemyEngine
+
+    schema_name = "native_drift_" + uuid4().hex
+    owner = create_engine(URL)
+    scoped = None
+    try:
+        with owner.begin() as conn:
+            quoted = conn.dialect.identifier_preparer.quote_identifier(schema_name)
+            conn.exec_driver_sql(f"CREATE SCHEMA {quoted}")
+        url = make_url(URL).update_query_dict({"options": "-csearch_path=" + schema_name})
+        config = Config(tmp_path / "drift", database_url=url.render_as_string(hide_password=False), shared=True)
+        service = DiscoveryService(config, migrate=True, provision_native_scoped=True)
+        service.store.engine.dispose()
+        scoped = create_engine(url)
+        native = NativeScopedSchema(scoped)
+        assert native.preflight() == native.VERSION
+        with scoped.begin() as conn:
+            path_before = conn.execute(text("SELECT pg_catalog.current_setting('search_path')")).scalar_one()
+            app_schema, extension_schema = native._binding(conn)
+            assert native._check(conn, app_schema, extension_schema, allow_missing=False) == native.VERSION
+            assert conn.execute(text("SELECT pg_catalog.current_setting('search_path')")).scalar_one() == path_before
+            if mutation == "same_name_check":
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes DROP CONSTRAINT d3_native_scopes_dimensions_ck")
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes ADD CONSTRAINT d3_native_scopes_dimensions_ck CHECK (TRUE)")
+            elif mutation == "nullable_embedding":
+                conn.exec_driver_sql("ALTER TABLE d3_native_embeddings ALTER COLUMN embedding DROP NOT NULL")
+            elif mutation == "vector_typmod":
+                vector_type = native._qualified(conn, extension_schema, "vector")
+                conn.exec_driver_sql(f"ALTER TABLE d3_native_embeddings ALTER COLUMN embedding TYPE {vector_type}(2)")
+            elif mutation == "varchar_typmod":
+                conn.exec_driver_sql("ALTER TABLE d3_native_embeddings ALTER COLUMN profile_digest TYPE VARCHAR(65)")
+            elif mutation == "wrong_fk_columns":
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes DROP CONSTRAINT d3_native_scopes_job_fk")
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes ADD CONSTRAINT d3_native_scopes_job_fk "
+                                     "FOREIGN KEY (project,app,job) REFERENCES d3_jobs (app,project,id)")
+            elif mutation == "deferrable_fk":
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes ALTER CONSTRAINT d3_native_scopes_job_fk "
+                                     "DEFERRABLE INITIALLY DEFERRED")
+            elif mutation == "wrong_pk_order":
+                conn.exec_driver_sql("ALTER TABLE d3_native_embeddings DROP CONSTRAINT d3_native_embeddings_pk")
+                conn.exec_driver_sql("ALTER TABLE d3_native_embeddings ADD CONSTRAINT d3_native_embeddings_pk "
+                                     "PRIMARY KEY (job,app,project,id)")
+            else:
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes DROP CONSTRAINT d3_native_scopes_job_fk")
+                conn.exec_driver_sql("DROP INDEX d3_jobs_native_scope_idx")
+                conn.exec_driver_sql("CREATE UNIQUE INDEX d3_jobs_native_scope_idx ON d3_jobs (project,id,app)")
+                conn.exec_driver_sql("ALTER TABLE d3_native_scopes ADD CONSTRAINT d3_native_scopes_job_fk "
+                                     "FOREIGN KEY (project,app,job) REFERENCES d3_jobs (project,app,id)")
+
+        before = inspect(scoped).get_table_names()
+        statements = []
+        def record(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement.strip().upper())
+        event.listen(SQLAlchemyEngine, "before_cursor_execute", record)
+        try:
+            with pytest.raises(ValueError, match="definition drift"):
+                native.preflight()
+            with pytest.raises(ValueError, match="definition drift"):
+                DiscoveryService(config, migrate=True, provision_native_scoped=True)
+        finally:
+            event.remove(SQLAlchemyEngine, "before_cursor_execute", record)
+        assert statements
+        assert not any(sql.startswith(("CREATE ", "ALTER ", "DROP ", "INSERT ", "UPDATE ", "DELETE "))
+                       for sql in statements)
+        assert inspect(scoped).get_table_names() == before
+        with scoped.connect() as conn:
+            assert conn.execute(text("SELECT version FROM diamond_schema WHERE component=:c"),
+                                {"c": NativeScopedSchema.COMPONENT}).scalar_one() == NativeScopedSchema.VERSION
+    finally:
+        if scoped is not None:
+            scoped.dispose()
+        with owner.begin() as conn:
+            quoted = conn.dialect.identifier_preparer.quote_identifier(schema_name)
+            conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {quoted} CASCADE")
+        owner.dispose()
+
