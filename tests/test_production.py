@@ -167,29 +167,83 @@ def test_dead_letter_is_partial_and_cannot_hide_parser_failure(tmp_path,monkeypa
 
 def test_killed_process_lease_reclaimed_by_real_worker(tmp_path,monkeypatch):
     import subprocess,sys,os
+    from queue import Empty, Queue
+    from threading import Thread
     e,source,app=setup(tmp_path,monkeypatch)
     job=e.start(A,"p",app)["id"]
     env={**os.environ,"PYTHONPATH":str(Path(__file__).resolve().parents[1]/"src")}
-    code="from diamond_mcp.service import DiscoveryService,Config; from pathlib import Path; import sys,time; e=DiscoveryService(Config(Path(sys.argv[1]))); e.catalog.claim('crash-fixture',sys.argv[2]); time.sleep(60)"
-    process=subprocess.Popen([sys.executable,"-c",code,str(e.config.state),job],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    try:
-        for _ in range(100):
+    code = """
+from diamond_mcp.service import DiscoveryService, Config
+from pathlib import Path
+from threading import Event
+import sys
+e = DiscoveryService(Config(Path(sys.argv[1])))
+task = e.catalog.claim('crash-fixture', sys.argv[2])
+if task is None:
+    raise RuntimeError('Crash fixture did not claim a task')
+print('LEASE_ACQUIRED ' + task['id'], flush=True)
+# Stay alive until the parent actually terminates this process.
+Event().wait()
+"""
+    ready = Queue(maxsize=1)
+    # A file drains stderr without pipe backpressure; this synthetic fixture
+    # uses a temporary SQLite database and contains no external credentials.
+    with (tmp_path / "crash-worker.stderr").open("w+b") as stderr:
+        process=subprocess.Popen([sys.executable,"-c",code,str(e.config.state),job],
+                                 env=env,stdout=subprocess.PIPE,stderr=stderr,text=True)
+
+        def read_ready():
+            for line in process.stdout:
+                if line.startswith("LEASE_ACQUIRED "):
+                    ready.put(line.strip().split(" ", 1)[1])
+                    return
+            ready.put(None)
+
+        reader = Thread(target=read_ready, daemon=True)
+        reader.start()
+        try:
+            # Allow worker initialization the same bounded startup budget as
+            # the real replacement CLI, but advance immediately on readiness.
+            # A blocked import, early exit, or failed claim never counts as ready.
+            try:
+                leased = ready.get(timeout=60)
+            except Empty as exc:
+                raise AssertionError("Child did not signal lease acquisition within startup budget") from exc
+            assert leased, "Child exited without acquiring work"
             with e.store.engine.connect() as conn:
-                leased=conn.execute(select(tasks.c.id).where(tasks.c.job==job,tasks.c.state=="RUNNING")).scalar()
-            if leased:break
-            time.sleep(.05)
-        assert leased,"Child did not acquire work"
-        process.terminate()
-        process.wait(5)
-        # Accelerate the clock-dependent lease expiry; replacement execution is
-        # the actual independent worker CLI with isolated parser processes.
-        with e.store.engine.begin() as conn:
-            conn.execute(update(tasks).where(tasks.c.id==leased).values(lease_until=time.time()-1))
-        result=subprocess.run([sys.executable,"-m","diamond_mcp","--state",str(e.config.state),"--root",str(source),
-            "worker","--analysis",job],env=env,capture_output=True,text=True,timeout=60)
-        assert result.returncode==0,result.stderr
-        assert e.job(A,"p",app,job)["status"]=="COMPLETED"
-    finally:
-        if process.poll() is None:
+                row=conn.execute(select(tasks.c.state,tasks.c.owner,tasks.c.token,
+                                        tasks.c.attempts,tasks.c.lease_until).where(
+                    tasks.c.id==leased,tasks.c.job==job)).one_or_none()
+            assert row is not None, "Child reported a task absent from the job"
+            assert row.state=="RUNNING" and row.owner=="crash-fixture"
+            assert row.token and row.attempts==1 and row.lease_until>time.time()
+            assert process.poll() is None, "Crash fixture exited before termination"
             process.terminate()
-            process.wait(5)
+            assert process.wait(timeout=5)!=0
+        except (AssertionError, subprocess.TimeoutExpired) as exc:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            stderr.flush()
+            stderr.seek(0, os.SEEK_END)
+            stderr.seek(max(0, stderr.tell()-4096))
+            diagnostic = stderr.read().decode("utf-8", errors="replace")
+            pytest.fail(f"Crash fixture did not complete lease handshake: {exc}; stderr: {diagnostic!r}")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            reader.join(timeout=5)
+            process.stdout.close()
+
+    # Accelerate the clock-dependent lease expiry; replacement execution is
+    # the actual independent worker CLI with isolated parser processes.
+    with e.store.engine.begin() as conn:
+        conn.execute(update(tasks).where(tasks.c.id==leased).values(lease_until=time.time()-1))
+    result=subprocess.run([sys.executable,"-m","diamond_mcp","--state",str(e.config.state),"--root",str(source),
+        "worker","--analysis",job],env=env,capture_output=True,text=True,timeout=60)
+    assert result.returncode==0,result.stderr
+    assert e.job(A,"p",app,job)["status"]=="COMPLETED"
+    with e.store.engine.connect() as conn:
+        attempts=conn.execute(select(tasks.c.attempts).where(tasks.c.id==leased)).scalar_one()
+    assert attempts>=2, "Replacement worker did not reclaim the terminated worker's task"
