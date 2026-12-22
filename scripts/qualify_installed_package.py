@@ -108,9 +108,16 @@ def main():
         installed = work / "installed-env"
         run([sys.executable, "-m", "venv", installed], cwd=run_dir, env=env)
         python = installed / bin_dir / executable
+        install_report = work / 'raw-install-report.json'
         run([python, "-m", "pip", "--isolated", "install", "--no-cache-dir",
-             "--disable-pip-version-check", wheel], cwd=run_dir, env=env, timeout=180)
+             "--disable-pip-version-check", "--index-url", "https://pypi.org/simple",
+             "--only-binary=:all:", "--report", install_report, wheel], cwd=run_dir, env=env, timeout=180)
         run([python, "-m", "pip", "check"], cwd=run_dir, env=env)
+        inventory = run_dir / "resolved_release_inventory.py"
+        inventory.write_bytes((ROOT / "scripts" / "resolved_release_inventory.py").read_bytes())
+        run([python, "-I", inventory, "--install-report", install_report,
+             "--candidate-wheel", wheel, "--output", work / "resolved-inventory.json"], cwd=run_dir, env=env)
+        # Raw report and sanitized inventory remain temporary and are never uploaded.
         suffix = ".exe" if os.name == "nt" else ""
         for cli in ("originspan", "diamond"):
             run([installed / bin_dir / f"{cli}{suffix}", "--help"], cwd=run_dir, env=env)
