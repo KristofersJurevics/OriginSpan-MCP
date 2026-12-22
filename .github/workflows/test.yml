@@ -30,6 +30,11 @@ jobs:
         timeout-minutes: 8
         run: python scripts/qualify_installed_package.py --audit-public-advisories ${{ github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' && '--require-unpublished-release' || '' }}
 
+      - name: Qualify actual disposable Windows offline bundle
+        if: ${{ matrix.os == 'windows-latest' && matrix.python == '3.13' && github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' }}
+        timeout-minutes: 10
+        run: python scripts/qualify_windows_offline_ci.py --confirm-disposable-ci
+
   native-postgres:
     if: ${{ github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' }}
     runs-on: ubuntu-latest

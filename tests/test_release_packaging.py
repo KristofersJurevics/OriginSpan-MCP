@@ -46,3 +46,18 @@ def test_release_verifier_checks_bytes_and_path_boundary(tmp_path, case):
         assert 'escapes package' in result.stderr
     if case == 'tampered':
         assert 'Checksum mismatch' in result.stderr
+
+def test_release_rejects_missing_or_modified_pip_bootstrap_before_output(tmp_path):
+    import tomllib
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    folder = tmp_path / "wheelhouse"
+    folder.mkdir()
+    with zipfile.ZipFile(folder / f"originspan_mcp-{version}-py3-none-any.whl", "w") as z:
+        z.writestr("originspan_mcp.dist-info/METADATA", "\n".join(["Metadata-Version: 2.1","Name: originspan-mcp",f"Version: {version}",""]))
+    with pytest.raises(ValueError, match="hash-pinned bootstrap"):
+        builder().build(folder, tmp_path / "output", "test")
+    with zipfile.ZipFile(folder / "pip-26.3.1-py3-none-any.whl", "w") as z:
+        z.writestr("pip.dist-info/METADATA", "Metadata-Version: 2.1\nName: pip\nVersion: 26.3.1\n")
+    with pytest.raises(ValueError, match="hash-pinned bootstrap"):
+        builder().build(folder, tmp_path / "output", "test")
+    assert not (tmp_path / "output").exists()

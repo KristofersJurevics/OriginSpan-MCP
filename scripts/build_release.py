@@ -10,6 +10,8 @@ from email.parser import BytesParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+BOOTSTRAP_PIP_VERSION = '26.3.1'
+BOOTSTRAP_PIP_SHA256 = '5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb'
 
 def sha(path):
     with path.open('rb') as stream:
@@ -36,12 +38,22 @@ def build(wheelhouse, output, commit):
             packages[name] = dict(version=info['Version'], file=wheel.name, sha256=sha(wheel), license=info.get('License-Expression') or info.get('License') or 'See wheel metadata and license files')
     if packages.get('originspan-mcp', {}).get('version') != version:
         raise ValueError('Application wheel must match pyproject version')
+    bootstrap = packages.get('pip')
+    if (bootstrap is None or bootstrap['version'] != BOOTSTRAP_PIP_VERSION
+            or bootstrap['sha256'] != BOOTSTRAP_PIP_SHA256
+            or bootstrap['file'] != f'pip-{BOOTSTRAP_PIP_VERSION}-py3-none-any.whl'):
+        raise ValueError('Exact hash-pinned bootstrap pip wheel missing or invalid')
+    if any(packages.get(name, {}).get('version') != '3.3.3' for name in ('psycopg', 'psycopg-binary')):
+        raise ValueError('Required pinned PostgreSQL adapter wheels missing or invalid')
+    if len(wheels) > 64 or sum(w.stat().st_size for w in wheels) > 128 * 1024**2:
+        raise ValueError('Wheelhouse exceeds bounded core/PostgreSQL pilot bundle size')
     folder.mkdir(parents=True)
     shutil.copytree(ROOT / 'packaging/windows', folder, dirs_exist_ok=True)
     (folder / 'wheels').mkdir()
     for wheel in wheels:
         shutil.copy2(wheel, folder / 'wheels' / wheel.name)
-    (folder / 'requirements-lock.txt').write_text(''.join(f"{name}=={p['version']} --hash=sha256:{p['sha256']}\n" for name, p in sorted(packages.items())), encoding='utf-8')
+    (folder / 'requirements-lock.txt').write_text(''.join(f"{name}=={p['version']} --hash=sha256:{p['sha256']}\n" for name, p in sorted(packages.items()) if name != 'pip'), encoding='utf-8')
+    (folder / 'bootstrap-pip-lock.txt').write_text(f"pip=={BOOTSTRAP_PIP_VERSION} --hash=sha256:{BOOTSTRAP_PIP_SHA256}\n", encoding='utf-8')
     (folder / 'DEPENDENCIES.json').write_text(json.dumps(packages, indent=2) + '\n', encoding='utf-8')
     (folder / 'docs').mkdir()
     for filename in ['PILOT-QUICKSTART.md', 'PYPI-PUBLISHING.md', f'release-v{version}.md', 'offline-discovery.md']:
@@ -52,7 +64,7 @@ def build(wheelhouse, output, commit):
     (folder / 'demo').mkdir()
     for filename in ['bank-of-anthos.zip', 'BANK_OF_ANTHOS_LICENSE', 'source.json']:
         shutil.copy2(ROOT / 'demo' / filename, folder / 'demo' / filename)
-    manifest = dict(schema=1, version=version, source_commit=commit, target='windows-x64-cpython313', model_included=False,
+    manifest = dict(schema=1, version=version, source_commit=commit, target='windows-x64-cpython313', model_included=False, bootstrap_pip=bootstrap,
                     files=[dict(path=p.relative_to(folder).as_posix(), sha256=sha(p)) for p in sorted(folder.rglob('*')) if p.is_file()])
     (folder / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
     archive = output / (folder.name + '.zip')
