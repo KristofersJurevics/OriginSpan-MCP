@@ -77,3 +77,25 @@ def test_finalize_commit_window_recovers_without_specific_job_argument(tmp_path,
         restarted.pipeline.step("recovery",isolate=False)
         if restarted.job(A,"p",app,job)["status"]=="COMPLETED":break
     assert restarted.job(A,"p",app,job)["status"]=="COMPLETED"
+
+
+def test_portable_source_paths_keep_stable_logical_names(tmp_path):
+    source = tmp_path / "source root"
+    nested = source / "nested dir" / "café"
+    nested.mkdir(parents=True)
+    (nested / "résumé module.py").write_text("value = 1\n", encoding="utf-8")
+    (source / "top level.py").write_text("value = 2\n", encoding="utf-8")
+    e = DiscoveryService(Config(tmp_path / "state", (source,)))
+    app = e.register(A, "p", "Portable paths", source)["id"]
+    job = e.start(A, "p", app)["id"]
+    for _ in range(30):
+        e.pipeline.step("test", job, isolate=False)
+        if e.job(A, "p", app, job)["status"] == "COMPLETED":
+            break
+    assert e.job(A, "p", app, job)["status"] == "COMPLETED"
+    states = {f["path"]: f["state"] for f in e.coverage(A, "p", app, job)["files"]}
+    assert states == {
+        "nested dir/café/résumé module.py": "COMPLETED",
+        "top level.py": "COMPLETED",
+    }
+    assert all("\\" not in path for path in states)
