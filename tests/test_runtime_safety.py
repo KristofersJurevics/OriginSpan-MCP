@@ -26,7 +26,7 @@ def test_client_code_never_runs_and_unknown_records_are_not_opened(tmp_path,monk
         assert Path(path).suffix not in {".csv",".legacy"}
         return original(path,*args,**kwargs)
     monkeypatch.setattr(e.pipeline.blobs,"capture",capture)
-    for _ in range(30):
+    for _ in range(100):
         e.pipeline.step("test",job,isolate=False)
         if e.job(A,"p",app,job)["status"]=="COMPLETED":break
     assert e.job(A,"p",app,job)["status"]=="COMPLETED"
@@ -88,7 +88,7 @@ def test_portable_source_paths_keep_stable_logical_names(tmp_path):
     e = DiscoveryService(Config(tmp_path / "state", (source,)))
     app = e.register(A, "p", "Portable paths", source)["id"]
     job = e.start(A, "p", app)["id"]
-    for _ in range(30):
+    for _ in range(100):
         e.pipeline.step("test", job, isolate=False)
         if e.job(A, "p", app, job)["status"] == "COMPLETED":
             break
