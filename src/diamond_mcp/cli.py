@@ -18,7 +18,9 @@ def main():
     parser.add_argument("--root", type=Path, action="append", help="Trusted local source root; repeatable")
     parser.add_argument("--project", default=getenv("DIAMOND_PROJECT", "local"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("migrate", help="Initialize/version the production catalog (run before shared servers)")
+    migration = commands.add_parser("migrate", help="Initialize/version the production catalog (run before shared servers)")
+    migration.add_argument("--native-scoped", action="store_true",
+                           help="Explicitly provision static scoped-native vector schema (PostgreSQL only)")
     worker = commands.add_parser("worker", help="Run an independent durable discovery worker")
     worker.add_argument("--once", action="store_true")
     worker.add_argument("--analysis")
@@ -95,9 +97,13 @@ def main():
             config.state = args.state.resolve()
         if args.root:
             config.roots = tuple(p.resolve() for p in args.root)
-        engine = Engine(config, migrate=True if args.command == "migrate" else None)
+        engine = Engine(config, migrate=True if args.command == "migrate" else None,
+                        provision_native_scoped=args.command == "migrate" and args.native_scoped)
         if args.command == "migrate":
-            print(json.dumps({"status":"OK", "catalog_schema":engine.catalog.VERSION}))
+            report = {"status":"OK", "catalog_schema":engine.catalog.VERSION}
+            if args.native_scoped:
+                report["native_vector_schema"] = engine.native_scoped_schema_version
+            print(json.dumps(report))
             return
         if args.command == "worker":
             import uuid

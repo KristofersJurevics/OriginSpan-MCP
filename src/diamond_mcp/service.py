@@ -24,17 +24,25 @@ from .evidence_projection import public_evidence
 
 
 class DiscoveryService(LegacyEngine):
-    def __init__(self, config, embeddings=None, *, migrate=None):
+    def __init__(self, config, embeddings=None, *, migrate=None, provision_native_scoped=False):
         # Bind both storage components to one engine before any legacy DDL.
         # In shared runtime mode the schema must already have been migrated.
         super().__init__(config, embeddings, initialize_store=False)
         should_migrate = not config.shared if migrate is None else migrate
         try:
+            scoped_schema = None
+            if provision_native_scoped:
+                if migrate is not True:
+                    raise ValueError("Scoped native schema provisioning requires an explicit migrate command")
+                from .native_schema import NativeScopedSchema
+                scoped_schema = NativeScopedSchema(self.store.engine)
+                scoped_schema.preflight(allow_missing=True)
             self.catalog = Catalog(self.store.engine, migrate=should_migrate)
             if should_migrate:
                 self.store.initialize_schema()
             else:
                 self.store.validate_schema()
+            self.native_scoped_schema_version = scoped_schema.provision() if scoped_schema else None
         except Exception:
             self.store.engine.dispose()
             raise
