@@ -1,7 +1,8 @@
 """Scoped retrieval: bounded SQL pages, streaming local cosine, native pgvector.
 
-Shared vector tables are physically scoped by project/application/snapshot. ANN
-therefore cannot consider another tenant's vectors and filter afterward.
+Legacy HNSW tables are physically scoped by project/application/snapshot.
+Explicit scoped-exact mode uses static tables and a materialized scope before
+ranking; it does not use a global approximate index.
 """
 from __future__ import annotations
 import hashlib
@@ -10,18 +11,34 @@ import json
 import math
 from sqlalchemy import select, text
 from .catalog import chunks
+from .queue_backend import LEGACY_QUEUE, SCOPED_QUEUE
 
 
 class Retrieval:
-    def __init__(self, catalog, pgvector=False):
+    def __init__(self, catalog, pgvector=False, *, scoped=None):
         self.catalog = catalog
         self.pgvector = pgvector and catalog.engine.dialect.name == "postgresql"
+        self.scoped = scoped
+        if scoped is not None and not self.pgvector:
+            raise ValueError("Scoped native retrieval requires PostgreSQL and enabled pgvector")
+
+    @property
+    def backend(self):
+        if self.scoped is not None:
+            return SCOPED_QUEUE
+        return "pgvector-hnsw" if self.pgvector else "streaming-local-exact"
+
+    @property
+    def queue_backend(self):
+        return SCOPED_QUEUE if self.scoped is not None else LEGACY_QUEUE
 
     @staticmethod
     def table(project, app, job):
         return "d3_vec_" + hashlib.sha256((project + "\0" + app + "\0" + job).encode()).hexdigest()[:32]
 
     def initialize_native(self, project, app, job, dimensions):
+        if self.scoped is not None:
+            raise ValueError("Scoped native mode must use fenced static vector operations")
         if not self.pgvector:
             return
         table = self.table(project, app, job)
@@ -34,19 +51,25 @@ class Retrieval:
             conn.exec_driver_sql(f'CREATE TABLE IF NOT EXISTS "{table}" (id varchar(100) PRIMARY KEY, embedding vector({int(dimensions)}) NOT NULL)')
 
     def put_native(self, conn, project, app, job, id_, vector):
+        if self.scoped is not None:
+            raise ValueError("Scoped native mode must use fenced static vector operations")
         if self.pgvector:
             table = self.table(project, app, job)
             conn.execute(text(f'INSERT INTO "{table}" (id,embedding) VALUES (:id,CAST(:v AS vector)) ON CONFLICT(id) DO UPDATE SET embedding=EXCLUDED.embedding'),
                          dict(id=id_, v=json.dumps(vector)))
 
     def build_native(self, project, app, job):
+        if self.scoped is not None:
+            raise ValueError("Scoped native mode must use fenced static vector operations")
         if self.pgvector:
             table = self.table(project, app, job)
             with self.catalog.engine.begin() as conn:
                 if conn.execute(text("SELECT to_regclass(:table)"),dict(table=table)).scalar():
                     conn.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS "{table}_hnsw" ON "{table}" USING hnsw (embedding vector_cosine_ops)')
 
-    def vectors(self, project, app, job, query, limit=150):
+    def vectors(self, project, app, job, query, limit=150, *, profile=None):
+        if self.scoped is not None:
+            return self.scoped.vectors(project, app, job, profile, query, limit)
         if not query or any(not math.isfinite(float(v)) for v in query):
             raise ValueError("Embedding query contains invalid values")
         if self.pgvector:

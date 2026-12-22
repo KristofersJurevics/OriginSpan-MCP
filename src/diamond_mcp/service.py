@@ -18,6 +18,8 @@ from .engine import Engine as LegacyEngine, Config, Actor
 from .catalog import Catalog, jobs, tasks, files, chunks, units, edges,interpretations
 from .pipeline import Pipeline,EXTRACTION_VERSION
 from .retrieval import Retrieval
+from .queue_backend import SCOPED_QUEUE
+from .scoped_vectors import ScopedNativeVectors, job_metadata
 from .corpus import normalize, tokens
 from .sources import redact
 from .evidence_projection import public_evidence
@@ -28,26 +30,36 @@ class DiscoveryService(LegacyEngine):
         # Bind both storage components to one engine before any legacy DDL.
         # In shared runtime mode the schema must already have been migrated.
         super().__init__(config, embeddings, initialize_store=False)
+        self.native_vectors = getenv("DIAMOND_PGVECTOR", "false").lower() == "true"
+        mode = getenv("DIAMOND_PGVECTOR_MODE", "hnsw").strip().lower()
         should_migrate = not config.shared if migrate is None else migrate
         try:
+            if mode not in {"hnsw", "scoped-exact"}:
+                raise ValueError("Unknown pgvector mode; choose hnsw or scoped-exact")
+            scoped_mode = mode == "scoped-exact"
+            if scoped_mode:
+                if not self.native_vectors:
+                    raise ValueError("Scoped-exact mode requires ORIGINSPAN_PGVECTOR=true")
+                # Scoped runtime never auto-migrates, even on a local CLI.
+                should_migrate = migrate is True
             scoped_schema = None
-            if provision_native_scoped:
-                if migrate is not True:
+            if provision_native_scoped or scoped_mode:
+                if provision_native_scoped and migrate is not True:
                     raise ValueError("Scoped native schema provisioning requires an explicit migrate command")
                 from .native_schema import NativeScopedSchema
                 scoped_schema = NativeScopedSchema(self.store.engine)
-                scoped_schema.preflight(allow_missing=True)
+                scoped_schema.preflight(allow_missing=provision_native_scoped)
             self.catalog = Catalog(self.store.engine, migrate=should_migrate)
             if should_migrate:
                 self.store.initialize_schema()
             else:
                 self.store.validate_schema()
-            self.native_scoped_schema_version = scoped_schema.provision() if scoped_schema else None
+            self.native_scoped_schema_version = scoped_schema.provision() if provision_native_scoped else None
+            scoped_runtime = ScopedNativeVectors(self.store.engine) if scoped_mode else None
+            self.retrieval = Retrieval(self.catalog, self.native_vectors, scoped=scoped_runtime)
         except Exception:
             self.store.engine.dispose()
             raise
-        self.native_vectors = getenv("DIAMOND_PGVECTOR", "false").lower() == "true"
-        self.retrieval = Retrieval(self.catalog, self.native_vectors)
         self.pipeline = Pipeline(self.catalog, config, self.embeddings)
         self.pipeline.retrieval = self.retrieval
         self._background = set()
@@ -78,7 +90,10 @@ class DiscoveryService(LegacyEngine):
             raise ValueError("Register a source or upload an approved snapshot first")
         payload = dict(actor=actor.subject, created_at=datetime.now(timezone.utc).isoformat(), index_version=EXTRACTION_VERSION,
                        neural_profile=self.embeddings.profile if self.embeddings else None, source_provenance=application.get("source_provenance"))
-        id_ = self.catalog.create_job(project, app, application["source"], payload)
+        if self.retrieval.scoped is not None:
+            payload.update(job_metadata(payload["neural_profile"]))
+        id_ = self.catalog.create_job(project, app, application["source"], payload,
+                                      queue_backend=self.retrieval.queue_backend)
         self.store.log(project, app, actor.subject, "analysis_queued")
         # Shared API defaults to external workers. Local stdio can run a worker
         # alongside the transport, but durable tasks survive either process.
@@ -96,15 +111,28 @@ class DiscoveryService(LegacyEngine):
         if not self.is_new(project, app, analysis):
             return super().job(actor, project, app, analysis)
         row = self.catalog.job(project, app, analysis)
+        marker = row["payload"].get("native_backend")
+        if marker == SCOPED_QUEUE:
+            backend = SCOPED_QUEUE
+        elif marker is not None:
+            backend = "unsupported-index-backend"
+        elif self.retrieval.scoped is not None:
+            backend = "legacy-index"
+        else:
+            backend = self.retrieval.backend
+        mismatched_backend = backend != self.retrieval.backend
+        limitations = ["No runtime records or application code executed", "Failed/oversized artifacts are visible in the coverage report"]
+        if mismatched_backend:
+            limitations.append("Native index requires matching backend or explicit migration/reanalysis")
         return dict(id=analysis, application_id=app, status=row["state"], created_at=row["payload"]["created_at"],
             progress="Inventory and extraction are durable leased tasks", tasks=row["tasks"],
             snapshot=dict(files=row["selected_files"], inventoried_files=row["file_count"], bytes=row["source_bytes"], consistency="per-file content snapshot; filesystem traversal is not a transactional VCS checkout"),
             evidence_count=self.catalog.count_chunks(project, app, analysis), index_version=row["payload"].get("index_version"),
             neural=dict(available=row["payload"].get("neural_profile") is not None, profile=row["payload"].get("neural_profile"),
-                        runtime_ready=not self._semantic_warming and not self._semantic_error,
-                        runtime_status="WARMING" if self._semantic_warming else "UNAVAILABLE" if self._semantic_error else "READY",
-                        backend="pgvector-hnsw" if self.retrieval.pgvector else "streaming-local-exact"),
-            limitations=["No runtime records or application code executed", "Failed/oversized artifacts are visible in the coverage report"],
+                        runtime_ready=not mismatched_backend and not self._semantic_warming and not self._semantic_error,
+                        runtime_status="INDEX_MODE_MISMATCH" if mismatched_backend else "WARMING" if self._semantic_warming else "UNAVAILABLE" if self._semantic_error else "READY",
+                        backend=backend),
+            limitations=limitations,
             error="Inspect dead letters and coverage" if row["state"] in {"FAILED","PARTIAL"} else None)
 
     def list_analyses(self, actor, project, app, limit=20, offset=0):
@@ -182,11 +210,19 @@ class DiscoveryService(LegacyEngine):
     def search(self, actor, project, app, analysis, query, mode="hybrid", limit=10, offset=0, excerpts=False):
         job = self.ready(actor,project,app,analysis)
         if not self.is_new(project,app,analysis):
+            if self.retrieval.scoped is not None and mode in {"semantic", "hybrid"}:
+                raise ValueError("Legacy analysis requires explicit scoped-native migration or reanalysis")
             return super().search(actor,project,app,analysis,query,mode,limit,offset,excerpts)
         if mode not in {"exact","lexical","semantic","hybrid"} or not query.strip() or len(query)>2000:
             raise ValueError("Invalid query or mode")
         if not 1 <= limit <= 50 or not 0 <= offset <= 400:
             raise ValueError("Invalid result-window pagination; narrow the query beyond 400 candidates")
+        neural = job["neural"]
+        if mode in {"semantic", "hybrid"} and neural["backend"] != self.retrieval.backend:
+            raise ValueError("Analysis requires matching native backend or explicit migration/reanalysis")
+        if (mode in {"semantic", "hybrid"} and self.retrieval.scoped is not None
+                and neural["available"] and not self.embeddings):
+            raise ValueError("Configured scoped-native model is unavailable; operator action required")
         channels, limitations = {}, []
         if excerpts and not self.app(actor,project,app)["snippets"]:
             excerpts = False
@@ -195,14 +231,14 @@ class DiscoveryService(LegacyEngine):
             channels["exact_alias"] = self.catalog.exact(project,app,analysis,normalize(query))
         if mode in {"lexical","hybrid"}:
             channels["full_text"] = self.catalog.lexical(project,app,analysis,tokens(query))
-        neural = job["neural"]
         if mode in {"semantic","hybrid"}:
             if self._semantic_warming or self._semantic_error:
                 limitations.append("Local neural model is warming; retry shortly" if self._semantic_warming else "Local model initialization failed; operator action required")
             elif self.embeddings and neural["available"]:
                 if neural["profile"] != self.embeddings.profile:
                     raise ValueError("Configured model profile differs from the published index")
-                channels["neural"] = self.retrieval.vectors(project,app,analysis,self.embeddings.encode([query],query=True)[0])
+                channels["neural"] = self.retrieval.vectors(project,app,analysis,
+                    self.embeddings.encode([query],query=True)[0], profile=self.embeddings.profile)
             else:
                 limitations.append("Neural retrieval unavailable; no remote provider called")
         if mode == "hybrid":

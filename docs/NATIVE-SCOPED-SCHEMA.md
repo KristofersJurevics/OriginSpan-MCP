@@ -1,63 +1,73 @@
-# Scoped native vector schema (operator preparation only)
+# Explicit scoped native vector runtime
 
-This is an **opt-in schema preparation step**, not a new retrieval backend or
-an enterprise production certification. Current SQLite, PostgreSQL lexical
-search, and existing per-snapshot HNSW retrieval behavior are unchanged.
-No existing native tables or evidence are dropped, copied or backfilled.
+OriginSpan retains its existing SQLite, PostgreSQL lexical and per-snapshot
+HNSW behavior by default. The separate `scoped-exact` backend is opt-in. It
+uses static pgvector tables and exact scope-first cosine retrieval, not HNSW.
+This is not an enterprise production qualification or an ANN performance claim.
 
 ## Provision on an isolated approved database
 
-1. Stop API/worker processes and validate an operator-owned backup on a
-   separate database. This migration creates a unique job-scope index, which
-   can briefly lock writes. Never experiment on a production catalog.
+1. Stop API/worker processes, including any older installed worker versions,
+   and validate an operator-owned backup on a separate database. Older
+   versions do not understand backend queue markers. This migration creates a
+   unique job-scope index, which can briefly lock writes.
 2. The database owner provisions the pgvector extension. Use a trusted
    application schema and extension schema; remove CREATE privileges on
    writable shared schemas from runtime roles and set a trusted search path.
 3. Use a schema-owning migration role with the approved metadata database URL.
    Execute `originspan migrate --native-scoped`. The command reports
-   `native_vector_schema: 1` after provisioning. Repeating it is idempotent.
-   The command does not install the extension or switch any runtime backend.
+   `native_vector_schema: 1`. Repeating it is idempotent. The command does not
+   install the extension, backfill snapshots or change the selected backend.
+4. Provision a non-owner runtime role with USAGE on the app/extension schemas
+   and the DML privileges required by the existing catalog, legacy storage,
+   and static native vector tables. Do not grant schema CREATE or ownership.
+   Use that role's database URL only for runtime processes.
 
 Native schema validation is qualified for PostgreSQL 16 (verified 16.16);
 other majors are rejected until their catalog/deparser behavior is tested.
-Preflight checks the actual native relations, column types and nullability,
-ordered keys and referenced relations, validated foreign/check constraints,
-and backing index definitions. CHECK expressions are compared against the
-code-owned PostgreSQL 16 deparse under a transaction-local controlled search
-path. Definition drift is rejected without automatic repair. This validates
-the native schema and its referenced keys, not every legacy catalog table or
-a compromised schema-owning administrator.
+Preflight checks native relations, column types and nullability, ordered keys,
+referenced relations, validated constraints and backing index definitions.
+CHECK expressions are compared against the code-owned PostgreSQL 16 deparse
+under a transaction-local controlled search path. Definition drift is rejected
+without automatic repair. This validates the native schema and its referenced
+keys, not every legacy catalog table or a compromised schema-owning administrator.
 
-The native component is versioned separately in `diamond_schema`. Missing
-pgvector, split catalog search paths, unknown schema versions, and unversioned
-or incomplete native tables are rejected rather than automatically repaired.
-The new static tables and component marker are created transactionally.
+## Explicit runtime configuration
 
-A scope binds project, application and job to a 1–2000 dimension count and
-64-character SHA-256 profile digest. The job FK enforces scope; the vector FK
-enforces scope, dimensions, profile and evidence chunk identity. Nonzero vector
-and dimension checks guard cosine-compatible data. Runtime DML and retrieval
-are intentionally not exposed yet; the existing HNSW mode still requires
-DDL privileges. A separate qualified implementation must move vector writes
-inside fenced task transactions, use scope-first exact cosine ranking, enforce
-profile consistency, and pass no-CREATE runtime and isolation tests. Historical
-backfill, rollback of data written after a future cutover, and HNSW scale
-qualification remain open. Do not grant new privileges or advertise this
-preparation as an operational least-privilege vector backend.
+Set these variables on the API and each worker that should consume scoped jobs:
 
-## Internal DML preparation
+```
+ORIGINSPAN_PGVECTOR=true
+ORIGINSPAN_PGVECTOR_MODE=scoped-exact
+```
 
-The internal scoped vector component uses fenced catalog transactions, reads
-only the already-written vector metadata of the exact evidence chunk IDs,
-validates finite nonzero float32 vectors and immutable admitted model profile,
-and writes static composite-key rows. Finalization checks scoped presence and
-vector equality; queries materialize the scope before exact cosine ranking.
-This component is deliberately **not connected to the CLI/API/worker runtime**
-yet. Internal admission and queue selection now distinguish legacy and scoped job
-markers. The existing pipeline cannot claim, reclaim, finalize or publish a scoped
-job; explicit cancellation remains supported. Unknown future markers are not
-consumed. This is not an upgrade barrier for older installed worker versions:
-stop older workers before any future scoped-runtime cutover. Scoped worker
-routing, atomic pipeline integration, backend labels,
-historical snapshot migration, and end-to-end worker qualification are separate
-gates. No existing runtime configuration selects this component.
+Legacy DIAMOND aliases remain supported; ORIGINSPAN names take precedence.
+An invalid mode, a missing flag, SQLite, unsupported or missing native schema
+rejects startup rather than provisioning it. Scoped runtime never
+automatically migrates, even in local CLI mode. Explicit operator migration is
+separate.
+
+New scoped jobs record their backend and admitted model profile digest. Updated
+workers claim, recover and publish only jobs assigned to their backend; an
+authorized cancellation can close either. Historical legacy snapshots require
+the matching legacy backend or explicit reanalysis/migration for semantic or
+hybrid retrieval. No data is dropped or copied and no automatic backfill or
+silent fallback occurs. Existing per-snapshot HNSW remains available in its
+legacy mode and still requires DDL privileges. Do not mix old installed worker
+versions with new scoped jobs.
+
+A scope binds project, application and job to 1–2000 dimensions and a
+SHA-256 profile digest. The scoped vector foreign keys enforce job, evidence
+chunk, dimensions and profile identity. Workers write vectors from their
+already-written evidence chunks in the same fenced extraction transaction.
+Invalid, nonfinite, zero or inconsistent embeddings fail closed. Finalization
+checks presence and vector equality; exhausting an invalid finalizer fails
+the analysis without replacing the previously published snapshot.
+
+Scoped semantic queries materialize only the authorized project/application/
+analysis scope, then rank exactly by cosine distance with deterministic ties,
+bounded results and a statement timeout. The reported backend is
+`pgvector-scoped-exact`, not HNSW. The application authorizes each request;
+a shared runtime credential is not tenant-specific database RLS. Capacity,
+historical vector backfill, rollback of data written after cutover, and
+independently qualified ANN acceleration remain separate gates.

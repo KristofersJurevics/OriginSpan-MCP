@@ -1,4 +1,4 @@
-"""Internal lease-fenced static pgvector operations (not a runtime mode yet).
+"""Lease-fenced static pgvector operations for explicit scoped-exact mode.
 
 The caller must authorize project/application at the service boundary and
 use actual catalog transactions. This module creates no schema objects.
@@ -145,6 +145,12 @@ class ScopedNativeVectors:
             f"SELECT dimensions,profile_digest FROM {self.scopes} "
             "WHERE project=:project AND app=:app AND job=:job"
         ), scope).one_or_none()
+
+    def validate_inventory(self, catalog, conn, task, profile):
+        self._task(catalog, conn, task, profile, "inventory")
+
+    def validate_extraction(self, catalog, conn, task, profile):
+        self._task(catalog, conn, task, profile, "extract")
 
     def write_batch(self, catalog, conn, task, profile, ids):
         """Store the already-written chunk vectors using the same fenced transaction.

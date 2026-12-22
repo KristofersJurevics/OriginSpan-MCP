@@ -6,7 +6,8 @@ The API can stop without losing the durable work queue.
 from __future__ import annotations
 
 from .compat import getenv
-from .queue_backend import LEGACY_QUEUE
+from .queue_backend import LEGACY_QUEUE, SCOPED_QUEUE
+from .scoped_vectors import MAX_BATCH
 from .capture_bounds import (capture_stream, verify_identity, regular,
                              CHANGED, RESERVE)
 import ast
@@ -366,6 +367,10 @@ class Pipeline:
         self.work.mkdir(parents=True, exist_ok=True)
         self._parser_pools = threading.local()
 
+    @property
+    def queue_backend(self):
+        return SCOPED_QUEUE if getattr(getattr(self, "retrieval", None), "scoped", None) is not None else LEGACY_QUEUE
+
     def isolated_parse(self, blob, relative):
         # Amortize interpreter/grammar startup without allowing a hung native
         # parser to survive its deadline. Each worker thread owns its own pool.
@@ -391,6 +396,10 @@ class Pipeline:
 
     def inventory(self, task):
         catalog = self.catalog
+        scoped = getattr(getattr(self, "retrieval", None), "scoped", None)
+        if scoped is not None:
+            with catalog.engine.begin() as conn:
+                scoped.validate_inventory(catalog, conn, task, self.embeddings.profile if self.embeddings else None)
         job = catalog.job(task["project"], task["app"], task["job"])
         root = checked_path(job["source"], self.config.roots + (self.config.state / "imports",))
         last_beat = [time.monotonic()]
@@ -451,6 +460,11 @@ class Pipeline:
         c = self.catalog
         relative, sha = task["payload"]["path"], task["payload"]["sha"]
         profile = self.embeddings.profile if self.embeddings else None
+        retrieval = getattr(self, "retrieval", None)
+        scoped = getattr(retrieval, "scoped", None)
+        if scoped is not None:
+            with c.engine.begin() as conn:
+                scoped.validate_extraction(c, conn, task, profile)
         key = hash_id(EXTRACTION_VERSION, relative, sha, json.dumps(profile, sort_keys=True))
         with c.engine.connect() as conn:
             cached = conn.execute(select(cache.c.payload).where(cache.c.project == task["project"], cache.c.app == task["app"], cache.c.key == key)).scalar()
@@ -466,16 +480,22 @@ class Pipeline:
             for start in range(0, len(result["evidence"]), 32):
                 c.heartbeat(task)
                 vectors.extend(self.embeddings.encode([i["search_text"] for i in result["evidence"][start:start+32]]))
+            if scoped is not None and len(vectors) != len(result["evidence"]):
+                raise ValueError("Scoped native embedding count differs from evidence count")
             for item, vector in zip(result["evidence"], vectors):
                 item["vector"] = vector
+        if scoped is not None:
+            if profile is not None and any(item.get("vector") is None for item in result["evidence"]):
+                raise ValueError("Scoped analysis is missing an admitted evidence embedding")
         c.heartbeat(task)
-        retrieval = getattr(self, "retrieval", None)
-        if retrieval and retrieval.pgvector:
+        if retrieval and retrieval.pgvector and scoped is None:
             first_vector = next((i["vector"] for i in result["evidence"] if i.get("vector") is not None), None)
             if first_vector is not None:
                 retrieval.initialize_native(task["project"], task["app"], task["job"], len(first_vector))
         with c.engine.begin() as conn:
             c.fence(conn, task)
+            if scoped is not None:
+                scoped.validate_extraction(c, conn, task, profile)
             for item in result["evidence"]:
                 value = {k:v for k,v in item.items() if k != "vector"}
                 value.update(application_id=task["app"], analysis_id=task["job"], snapshot=sha)
@@ -483,10 +503,16 @@ class Pipeline:
                     name=value["name"], alias=normalize(value["name"]), kind=value["kind"], body=value["search_text"],
                     payload=json.dumps(value), entity=str(value.get("entity",""))[:300], vector=json.dumps(item.get("vector")) if item.get("vector") is not None else None)
                 c.upsert(conn, chunks, row, ["project", "app", "job", "id"])
-                if retrieval and item.get("vector") is not None:
+                if retrieval and scoped is None and item.get("vector") is not None:
                     retrieval.put_native(conn, task["project"], task["app"], task["job"], value["id"], item["vector"])
                 if c.engine.dialect.name == "sqlite":
                     conn.execute(__import__('sqlalchemy').text("INSERT INTO d3_fts(project,app,job,id,body) VALUES(:project,:app,:job,:id,:body)"), row)
+            if scoped is not None:
+                # Deduplicate IDs exactly as the chunk upsert does; each static
+                # vector is read from its already-written scoped chunk.
+                ids = list(dict.fromkeys(item["id"] for item in result["evidence"] if item.get("vector") is not None))
+                for offset in range(0, len(ids), MAX_BATCH):
+                    scoped.write_batch(c, conn, task, profile, ids[offset:offset+MAX_BATCH])
             for edge in result["edges"]:
                 c.upsert(conn, edges, dict(job=task["job"], id=hash_id(edge["source"], edge["target"], edge["type"]),
                     project=task["project"], app=task["app"], source=edge["source"], target=edge["target"], kind=edge["type"], payload=json.dumps(edge)), ["job", "id"])
@@ -509,7 +535,7 @@ class Pipeline:
             # Ordinary recovery is restricted to this worker's queue. An
             # explicitly cancelled job can be closed by either backend, but
             # must never reach the publication branch below.
-            route = or_(c.queue_predicate(LEGACY_QUEUE), jobs.c.cancelled == 1)
+            route = or_(c.queue_predicate(self.queue_backend), jobs.c.cancelled == 1)
             allowed = select(jobs.c.id).where(jobs.c.id == job, route).exists()
             # Preserve the task-before-job lock order used by claims.
             conn.execute(update(tasks).where(tasks.c.job == job, allowed, tasks.c.state == "RUNNING",
@@ -539,6 +565,12 @@ class Pipeline:
                 conn.execute(tasks.insert().values(id=finalize_id, job=job, project=row["project"], app=row["app"],
                     kind="finalize", state="PENDING", attempts=0, lease_until=0, available_at=0, payload="{}"))
                 return
+            if self.queue_backend == SCOPED_QUEUE and finalizer != "DONE":
+                # Scoped snapshot consistency is a publication gate, not a
+                # recoverable coverage gap. Keep the last published analysis.
+                conn.execute(update(jobs).where(jobs.c.id == job).values(state="FAILED"))
+                conn.execute(delete(active).where(active.c.job == job))
+                return
             coverage_gaps = conn.execute(select(func.count()).select_from(files).where(files.c.job == job, files.c.state.in_(["OVERSIZED","FAILED","PENDING"]))).scalar()
             # Lock publication for PostgreSQL to serialize competing finalizers.
             from .store import objects
@@ -561,7 +593,7 @@ class Pipeline:
                 conn.execute(text("UPDATE d3_interpretations SET status=CAST(:status AS text),payload=jsonb_set(payload::jsonb,'{status}',to_jsonb(CAST(:status AS text)),true)::text WHERE project=:p AND app=:a AND job<>:job AND status='ACCEPTED'"),dict(status="NEEDS_REVALIDATION",p=row["project"],a=row["app"],job=job))
 
     def step(self, owner, job=None, isolate=True):
-        task = self.catalog.claim(owner, job, queue_backend=LEGACY_QUEUE)
+        task = self.catalog.claim(owner, job, queue_backend=self.queue_backend)
         if not task:
             if job:
                 self.reconcile(job)
@@ -571,7 +603,7 @@ class Pipeline:
                 pending=select(tasks.c.id).where(tasks.c.job==jobs.c.id,tasks.c.state.in_(["PENDING","RUNNING"])).exists()
                 with self.catalog.engine.connect() as conn:
                     expired=select(tasks.c.id).where(tasks.c.job==jobs.c.id,tasks.c.state=="RUNNING",tasks.c.lease_until<self.catalog.clock(conn),tasks.c.attempts>=3).exists()
-                    recoverable=list(conn.execute(select(jobs.c.id).where(self.catalog.queue_predicate(LEGACY_QUEUE),
+                    recoverable=list(conn.execute(select(jobs.c.id).where(self.catalog.queue_predicate(self.queue_backend),
                         jobs.c.state.in_(["RUNNING","CANCELLING"]),or_(~pending,expired,jobs.c.cancelled==1)).limit(50)).scalars())
                 for id_ in recoverable:
                     self.reconcile(id_)
@@ -592,10 +624,14 @@ class Pipeline:
                 self.extract(task, isolate)
             else:
                 retrieval = getattr(self,"retrieval",None)
-                if retrieval and retrieval.pgvector and self.embeddings:
+                scoped = getattr(retrieval, "scoped", None)
+                if retrieval and retrieval.pgvector and self.embeddings and scoped is None:
                     retrieval.build_native(task["project"],task["app"],task["job"])
                 with self.catalog.engine.begin() as conn:
                     self.catalog.fence(conn,task)
+                    if scoped is not None:
+                        scoped.validate_finalization(self.catalog, conn, task,
+                            self.embeddings.profile if self.embeddings else None)
                     self.reduce_schema_edges(conn,task)
                     conn.execute(update(tasks).where(tasks.c.id==task["id"],tasks.c.token==task["token"]).values(state="DONE",token=None,lease_until=0))
         except LeaseLost:
