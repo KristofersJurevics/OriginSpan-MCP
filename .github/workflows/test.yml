@@ -35,6 +35,11 @@ jobs:
         timeout-minutes: 10
         run: python scripts/qualify_windows_offline_ci.py --confirm-disposable-ci
 
+      - name: Qualify temporary Linux nonroot container
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.13' && github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' }}
+        timeout-minutes: 10
+        run: python scripts/qualify_linux_container_ci.py --confirm-disposable-ci
+
   native-postgres:
     if: ${{ github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' }}
     runs-on: ubuntu-latest
