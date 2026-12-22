@@ -16,6 +16,7 @@ class Info:
     st_ino: int = 2
     st_mtime_ns: int = 3
     st_ctime_ns: int = 4
+    st_birthtime_ns: int = 4
     st_mode: int = stat.S_IFREG | 0o600
 
 
@@ -83,7 +84,7 @@ class CaptureStreamTests(unittest.TestCase):
         for changed in [
             replace(before, st_dev=99), replace(before, st_ino=99),
             replace(before, st_size=8), replace(before, st_mtime_ns=99),
-            replace(before, st_ctime_ns=99),
+            replace(before, st_ctime_ns=99, st_birthtime_ns=99),
             replace(before, st_mode=stat.S_IFLNK | 0o600),
         ]:
             with self.assertRaises(ValueError):
@@ -91,7 +92,33 @@ class CaptureStreamTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cb.verify_identity(before, before, changed, 7)
         with self.assertRaisesRegex(ValueError, "Source changed"):
+            cb.verify_identity(before, replace(before, st_ctime_ns=99), before, 7)
+        with self.assertRaisesRegex(ValueError, "Source changed"):
             cb.verify_identity(before, before, before, 6)
+
+    def test_windows_path_birthtime_and_handle_ctime_are_distinct(self):
+        # CPython 3.12+ Windows stat(path) reports birthtime as ctime,
+        # while fstat(fd) exposes last metadata change. Cross-API comparison
+        # must use birthtime, but two handle observations still check ctime.
+        path = Info(7, st_ctime_ns=4, st_birthtime_ns=4)
+        handle = replace(path, st_ctime_ns=9)
+        with patch.object(cb, "_WINDOWS", True):
+            self.assertEqual(cb.capture_stream(BytesIO(b"fixture"), BytesIO(),
+                handle, expected=path)[1], 7)
+            cb.verify_identity(handle, handle, path, 7)
+            for changed in [
+                replace(path, st_dev=99), replace(path, st_ino=99),
+                replace(path, st_size=8), replace(path, st_mtime_ns=99),
+                replace(path, st_birthtime_ns=99),
+                replace(path, st_mode=stat.S_IFLNK | 0o600),
+            ]:
+                with self.assertRaises(ValueError):
+                    cb.capture_stream(BytesIO(b"fixture"), BytesIO(),
+                        handle, expected=changed)
+                with self.assertRaises(ValueError):
+                    cb.verify_identity(handle, handle, changed, 7)
+            with self.assertRaisesRegex(ValueError, "Source changed"):
+                cb.verify_identity(handle, replace(handle, st_ctime_ns=10), path, 7)
 
     def test_lease_failure_and_short_write_are_not_valid_capture(self):
         source, output = BytesIO(b"fixture"), BytesIO()
@@ -117,7 +144,7 @@ class BlobStoreIntegrationTests(unittest.TestCase):
         from diamond_mcp.pipeline import BlobStore
 
         with tempfile.TemporaryDirectory(prefix="originspan-capture-fixture-") as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             source = root / "fixture.py"
             source.write_bytes(b"fixture")
             store = BlobStore(root / "state")
@@ -144,6 +171,24 @@ class BlobStoreIntegrationTests(unittest.TestCase):
             self.assertEqual(store.capture(source, allowed_root=root, max_bytes=7), (digest, size))
             self.assertEqual(list(store.root.glob("pending-*")), [])
 
+    def test_canonical_root_does_not_authorize_same_prefix_sibling(self):
+        from pathlib import Path
+        import tempfile
+        from diamond_mcp.pipeline import BlobStore
+
+        with tempfile.TemporaryDirectory(prefix="originspan-capture-fixture-") as directory:
+            base = Path(directory).resolve(strict=True)
+            root = base / "approved"
+            root.mkdir()
+            sibling = base / "approved-other"
+            sibling.mkdir()
+            source = sibling / "fixture.py"
+            source.write_bytes(b"fixture")
+            store = BlobStore(base / "state")
+            with self.assertRaisesRegex(PermissionError, "escaped its approved root"):
+                store.capture(source, allowed_root=root, max_bytes=7)
+            self.assertEqual(list(store.root.rglob("*")), [])
+
     def test_replaced_path_cannot_publish_original_open_handle(self):
         import os
         from pathlib import Path
@@ -153,7 +198,7 @@ class BlobStoreIntegrationTests(unittest.TestCase):
         if os.name != "posix" or not Path("/proc/self/fd").is_dir():
             self.skipTest("open-file replacement fixture requires Linux handle path support")
         with tempfile.TemporaryDirectory(prefix="originspan-capture-fixture-") as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             source = root / "fixture.py"
             source.write_bytes(b"fixture")
             store = BlobStore(root / "state")
