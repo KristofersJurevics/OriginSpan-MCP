@@ -83,8 +83,8 @@ def test_portable_source_paths_keep_stable_logical_names(tmp_path, monkeypatch):
     source = tmp_path / "source root"
     nested = source / "nested dir" / "café"
     nested.mkdir(parents=True)
-    (nested / "résumé module.py").write_text("value = 1\n", encoding="utf-8")
-    (source / "top level.py").write_text("value = 2\n", encoding="utf-8")
+    (nested / "résumé notes.txt").write_text("value = 1\n", encoding="utf-8")
+    (source / "top level.txt").write_text("value = 2\n", encoding="utf-8")
     e = DiscoveryService(Config(tmp_path / "state", (source,)))
     monkeypatch.setenv("DIAMOND_EXTERNAL_WORKERS", "true"); app = e.register(A, "p", "Portable paths", source)["id"]
     job = e.start(A, "p", app)["id"]
@@ -95,7 +95,7 @@ def test_portable_source_paths_keep_stable_logical_names(tmp_path, monkeypatch):
     assert e.job(A, "p", app, job)["status"] == "COMPLETED"
     states = {f["path"]: f["state"] for f in e.coverage(A, "p", app, job)["files"]}
     assert states == {
-        "nested dir/café/résumé module.py": "COMPLETED",
-        "top level.py": "COMPLETED",
+        "nested dir/café/résumé notes.txt": "COMPLETED",
+        "top level.txt": "COMPLETED",
     }
     assert all("\\" not in path for path in states)
