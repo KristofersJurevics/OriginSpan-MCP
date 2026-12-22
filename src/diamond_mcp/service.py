@@ -424,10 +424,21 @@ class DiscoveryService(LegacyEngine):
         self.ready(actor,project,app,analysis)
         if not 1<=limit<=100 or offset<0:
             raise ValueError("Invalid pagination")
+        from .sql_intelligence import metadata_sql, project_sql_analysis
         if not self.is_new(project,app,analysis):
             structure=self.store.get(project,app,"structural",analysis)
             values=structure["sql"][offset:offset+limit]
-            return dict(queries=values,next_offset=offset+limit if len(values)==limit else None)
+            projected=[]
+            for value in values:
+                safe=project_sql_analysis(value)
+                evidence=value.get("evidence",{}) if isinstance(value,dict) else {}
+                if isinstance(evidence,dict):
+                    if isinstance(evidence.get("file"),str):
+                        safe["file"]=evidence["file"]
+                    if type(evidence.get("line")) is int:
+                        safe["line"]=evidence["line"]
+                projected.append(safe)
+            return dict(queries=projected,next_offset=offset+limit if len(values)==limit else None)
         values=self.catalog.unit_page(project,app,analysis,"sql",limit,offset)
         safe=[]
         orm_facts = None
@@ -436,12 +447,12 @@ class DiscoveryService(LegacyEngine):
                 from .discovery_dossier import facts_for, resolve_jpql
                 if orm_facts is None:
                     orm_facts,_ = facts_for(self,project,app,analysis,kinds={"orm_column"})
-                resolved=resolve_jpql(value["metadata_expression"],orm_facts)
+                resolved=resolve_jpql(metadata_sql(value["metadata_expression"]),orm_facts)
                 if resolved:
                     value={**value,**resolved}
-            analysis_=value.get("analysis",{})
+            analysis_=project_sql_analysis(value.get("analysis",{}))
             safe.append(dict(id=value["id"],file=value["file"],line=value["line"],language=value["language"],
-                status=analysis_.get("status"),resolution=value.get("resolution"),mapping_evidence=value.get("mapping_evidence",[]),metadata_sql=value.get("metadata_sql"),tables=analysis_.get("tables",[]),
+                status=analysis_.get("status"),resolution=value.get("resolution"),mapping_evidence=value.get("mapping_evidence",[]),metadata_sql=metadata_sql(value.get("metadata_sql"), analysis_.get("dialect","postgres")),tables=analysis_.get("tables",[]),
                 columns=analysis_.get("columns",[]),schema_fields=analysis_.get("schema_fields",[]),
                 value_lineage=analysis_.get("value_lineage",[]),predicate_dependencies=analysis_.get("predicate_dependencies",[]),limitations=[redact(s)[:500] for s in analysis_.get("limitations",[])]))
         return dict(queries=safe,next_offset=offset+limit if len(values)==limit else None,
@@ -488,11 +499,12 @@ class DiscoveryService(LegacyEngine):
         if len(values)!=1:
             raise ValueError('Source query reference is missing or ambiguous in this application snapshot; use the full query ID')
         query=values[0]
-        sql=query.get('metadata_sql')
+        from .sql_intelligence import metadata_sql
+        sql=metadata_sql(query.get('metadata_sql'),dialect)
         if query.get('language')=='JPQL':
             from .discovery_dossier import facts_for,resolve_jpql
             facts,_=facts_for(self,project,app,analysis,kinds={'orm_column'})
-            translated=resolve_jpql(query.get('metadata_expression'),facts)
+            translated=resolve_jpql(metadata_sql(query.get('metadata_expression'),dialect),facts)
             if translated:
                 sql=translated['metadata_sql']
         if not sql:

@@ -6,6 +6,8 @@ The API can stop without losing the durable work queue.
 from __future__ import annotations
 
 from .compat import getenv
+from .capture_bounds import (capture_stream, verify_identity, regular,
+                             CHANGED, RESERVE)
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -30,7 +32,7 @@ from .corpus import build_corpus, normalize
 from .sources import accepted, checked_path, redact, SKIP, SECRET_NAME
 from .structural import scan_application
 
-EXTRACTION_VERSION = "originspan-production-8"
+EXTRACTION_VERSION = "originspan-production-9-sql-metadata"
 MAX_PARSE_BYTES = int(getenv("DIAMOND_MAX_PARSE_BYTES", str(8 * 1024 * 1024)))
 
 
@@ -54,39 +56,67 @@ class BlobStore:
             raise ValueError("Invalid content digest")
         return self.root / digest[:2] / digest[2:4] / digest
 
-    def capture(self, source, check=lambda: None, allowed_root=None):
-        """Stream/hash a stable regular file with O(1) memory and atomic placement."""
+    def capture(self, source, check=lambda: None, allowed_root=None, *,
+                expected=None, max_bytes=None, min_free=0):
+        """Bounded stable regular-file capture; publish only verified bytes."""
         source = io_path(source)
-        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        expected = expected if expected is not None else source.stat(follow_symlinks=False)
+        regular(expected)
+        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0)
+                 | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         descriptor = os.open(source, flags)
-        temp = self.root / ("pending-" + uuid.uuid4().hex)
-        digest, size = hashlib.sha256(), 0
+        temp = None
+        pending_descriptor = None
         try:
-            with os.fdopen(descriptor, "rb") as stream, temp.open("xb") as output:
+            stream = os.fdopen(descriptor, "rb", buffering=0)
+            descriptor = None  # stream owns it
+            with stream:
                 if allowed_root is not None:
-                    actual=opened_path(stream.fileno())
+                    actual = opened_path(stream.fileno())
                     if not actual.is_relative_to(Path(allowed_root)):
                         raise PermissionError("Opened source escaped its approved root")
                 before = os.fstat(stream.fileno())
-                if not stat.S_ISREG(before.st_mode):
-                    raise ValueError("Non-regular source is not authorized")
-                while data := stream.read(1024 * 1024):
-                    check()
-                    size += len(data)
-                    digest.update(data)
-                    output.write(data)
-                after = os.fstat(stream.fileno())
-                if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
-                    raise ValueError("Source changed during capture; retry on a stable source")
-                output.flush()
-                os.fsync(output.fileno())
-            destination = self.path(digest.hexdigest())
+                # mkstemp owns the pending path atomically; only our own
+                # temporary file is ever unlinked on failure or dedupe.
+                pending_descriptor, name = tempfile.mkstemp(prefix="pending-", dir=self.root)
+                temp = Path(name)
+                free_space = lambda: shutil.disk_usage(self.root).free
+                output = os.fdopen(pending_descriptor, "wb", buffering=0)
+                pending_descriptor = None  # output owns it
+                with output:
+                    digest, size = capture_stream(stream, output, before,
+                        expected=expected, max_bytes=max_bytes, min_free=min_free,
+                        free_space=free_space, check=check)
+                    output.flush()
+                    os.fsync(output.fileno())
+                    if free_space() < min_free:
+                        raise ValueError(RESERVE)
+                check()
+                try:
+                    linked = source.stat(follow_symlinks=False)
+                except OSError:
+                    raise ValueError(CHANGED) from None
+                verify_identity(before, os.fstat(stream.fileno()), linked, size)
+                if allowed_root is not None:
+                    actual = opened_path(stream.fileno())
+                    if not actual.is_relative_to(Path(allowed_root)):
+                        raise PermissionError("Opened source escaped its approved root")
+            destination = self.path(digest)
             destination.parent.mkdir(parents=True, exist_ok=True)
             if not destination.exists():
                 os.replace(temp, destination)
-            return digest.hexdigest(), size
+            return digest, size
         finally:
-            temp.unlink(missing_ok=True)
+            try:
+                if descriptor is not None:
+                    os.close(descriptor)
+            finally:
+                try:
+                    if pending_descriptor is not None:
+                        os.close(pending_descriptor)
+                finally:
+                    if temp is not None:
+                        temp.unlink(missing_ok=True)
 
 
 def opened_path(descriptor):
@@ -130,20 +160,13 @@ def source_files(root):
 
 
 def _sql_metadata(sql):
-    """Preserve query structure without exporting embedded literal values."""
-    import sqlglot
-    from sqlglot import exp
-    try:
-        parsed = sqlglot.parse(sql)
-        return ";\n".join(s.transform(lambda node: exp.Placeholder() if isinstance(node, exp.Literal) else node).sql()
-                          for s in parsed if s is not None)
-    except Exception:
-        return None
-
+    """Shared literal-free metadata renderer; no raw fallback."""
+    from .sql_intelligence import metadata_sql
+    return metadata_sql(sql)
 
 def parse_file(blob, relative, work_root):
     """Called in a parser process. Input is an immutable approved blob, not code to import."""
-    from .sql_intelligence import analyze_sql
+    from .sql_intelligence import analyze_sql, project_sql_analysis
     # Inherit the operator's private state-directory ACL. Python 3.13's Windows
     # mkdtemp(0700) ACL is incompatible with managed subprocess sandboxes.
     directory = Path(work_root) / ("parse-" + uuid.uuid4().hex)
@@ -182,8 +205,8 @@ def parse_file(blob, relative, work_root):
             gaps.append("SCIP locations are supplied compiler metadata; index freshness and source bindings require review")
         sql_units = []
         for query in structural["sql"]:
-            sql_units.append({"analysis": query, "line": query.get("evidence", {}).get("line") or 1,
-                              "language": query.get("query_language", "SQL"), "metadata_sql": ";\n".join(query.get("metadata_statements",[])) or None})
+            sql_units.append({"analysis": project_sql_analysis(query), "line": query.get("evidence", {}).get("line") or 1,
+                              "language": query.get("query_language", "SQL"), "metadata_sql": _sql_metadata(";\n".join(query.get("metadata_statements",[])))})
         for query in structural.get("non_sql_queries",[]):
             sql_units.append(dict(line=query.get("evidence",{}).get("line") or 1,language=query.get("query_language","UNKNOWN"),metadata_sql=None,metadata_expression=_sql_metadata(re.sub(r"\?(\d+)", r":p\1", query.get("expression", ""))),
                 analysis=dict(status="UNRESOLVED",limitations=[query.get("reason","ORM query language requires semantic bindings")],tables=[],columns=[])))
@@ -352,6 +375,8 @@ class Pipeline:
         last_beat = [time.monotonic()]
         max_bytes = int(getenv("DIAMOND_SOURCE_QUOTA_BYTES", "0"))
         min_free = int(getenv("DIAMOND_MIN_FREE_BYTES", str(256 * 1024**2)))
+        if max_bytes < 0 or min_free < 0:
+            raise ValueError("Invalid source quota or content storage reserve")
         captured = job["source_bytes"]
         def check():
             if time.monotonic() - last_beat[0] > 5:
@@ -374,12 +399,16 @@ class Pipeline:
             with catalog.engine.connect() as conn:
                 if conn.execute(select(files.c.path).where(files.c.job == task["job"], files.c.path == relative)).first():
                     continue
-            size = path.stat().st_size
+            expected = path.stat(follow_symlinks=False)
+            regular(expected)
+            size = expected.st_size
             if max_bytes and captured + size > max_bytes:
                 raise ValueError("Operator source quota reached; increase quota explicitly or reduce scope")
             if shutil.disk_usage(self.config.state).free < min_free + size:
                 raise ValueError("Content storage free-space reserve reached")
-            digest, size = self.blobs.capture(path, check,allowed_root=root)
+            digest, size = self.blobs.capture(path, check, allowed_root=root,
+                expected=expected, max_bytes=max_bytes - captured if max_bytes else None,
+                min_free=min_free)
             captured += size
             state = "PENDING" if size <= MAX_PARSE_BYTES else "OVERSIZED"
             detail = "Artifact captured; native parse limit exceeded; narrow/split the artifact" if state == "OVERSIZED" else ""

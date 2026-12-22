@@ -30,7 +30,7 @@ def resolve_jpql(expression, facts):
     """Translate only single-entity queries with consistent explicit column maps."""
     import sqlglot
     from sqlglot import exp
-    from .sql_intelligence import analyze_sql
+    from .sql_intelligence import analyze_sql, metadata_sql
     if not expression:
         return None
     mapping=defaultdict(dict)
@@ -67,9 +67,12 @@ def resolve_jpql(expression, facts):
         table.set('this',exp.to_identifier(table_name))
         schema={table_name:{value[1]:'UNKNOWN' for value in bindings.values()}}
         sql=tree.sql(dialect='postgres')
+        sanitized=metadata_sql(sql)
+        if sanitized is None:
+            return None
         result=analyze_sql(sql,schema=schema)
         result['limitations'].append('Single-entity JPQL translated from explicit static JPA mappings; no runtime ORM behavior verified')
-        return {'metadata_sql':sql,'analysis':result,'resolution':'EXPLICIT_JPA_MAPPING',
+        return {'metadata_sql':sanitized,'analysis':result,'resolution':'EXPLICIT_JPA_MAPPING',
                 'mapping_evidence':[location(f) for f in facts if f.get('entity')==entity and f['kind']=='orm_column'][:20]}
     except (ValueError, sqlglot.errors.SqlglotError):
         return None
