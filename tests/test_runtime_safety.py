@@ -79,14 +79,14 @@ def test_finalize_commit_window_recovers_without_specific_job_argument(tmp_path,
     assert restarted.job(A,"p",app,job)["status"]=="COMPLETED"
 
 
-def test_portable_source_paths_keep_stable_logical_names(tmp_path):
+def test_portable_source_paths_keep_stable_logical_names(tmp_path, monkeypatch):
     source = tmp_path / "source root"
     nested = source / "nested dir" / "café"
     nested.mkdir(parents=True)
     (nested / "résumé module.py").write_text("value = 1\n", encoding="utf-8")
     (source / "top level.py").write_text("value = 2\n", encoding="utf-8")
     e = DiscoveryService(Config(tmp_path / "state", (source,)))
-    app = e.register(A, "p", "Portable paths", source)["id"]
+    monkeypatch.setenv("DIAMOND_EXTERNAL_WORKERS", "true"); app = e.register(A, "p", "Portable paths", source)["id"]
     job = e.start(A, "p", app)["id"]
     for _ in range(100):
         e.pipeline.step("test", job, isolate=False)
