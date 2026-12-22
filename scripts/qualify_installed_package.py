@@ -5,6 +5,7 @@ Requires a clean checkout and Python 3.12+.
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import csv
 import hashlib
@@ -58,6 +59,10 @@ def check_wheel(wheel):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--audit-public-advisories', action='store_true',
+                        help='Opt in to read-only public PyPI version advisory lookups')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="originspan-installed-") as directory:
         work = Path(directory)
         # Exclude all checkout state except exact tracked source.
@@ -126,6 +131,14 @@ def main():
         smoke.write_bytes((ROOT / "scripts" / "installed_mcp_smoke.py").read_bytes())
         run([python, "-I", smoke, installed], cwd=run_dir, env=env, timeout=120)
         print("Installed wheel CLI/MCP qualification passed", flush=True)
+        if args.audit_public_advisories:
+            audit = run_dir / 'audit_resolved_inventory.py'
+            audit.write_bytes((ROOT / 'scripts' / 'audit_resolved_inventory.py').read_bytes())
+            # -E/-s ignores environment and user site; sibling helper is the
+            # exact controlled temporary script, not the source checkout.
+            run([python, '-E', '-s', audit, '--inventory', work / 'resolved-inventory.json',
+                 '--output', work / 'advisory-receipt.json', '--confirm-public-lookup'],
+                cwd=run_dir, env=env, timeout=120)
 
 
 if __name__ == "__main__":
