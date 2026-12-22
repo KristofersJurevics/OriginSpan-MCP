@@ -36,3 +36,9 @@ def test_profile_rejects_incomplete_event_sequence():
     except ValueError:
         return
     raise AssertionError("Incomplete profile was accepted")
+
+def test_combined_read_binding_timeout_has_distinct_cursor_phase():
+    profile = module.ScopedConnectionProfile
+    assert profile._phase("WITH binding AS MATERIALIZED (SELECT fixture)") == "binding_timeout"
+    assert profile._phase("SELECT pg_catalog.current_schema()") == "binding"
+    assert profile._phase("SELECT pg_catalog.set_config('statement_timeout','10000',true)") == "timeout"

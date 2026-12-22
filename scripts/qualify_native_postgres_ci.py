@@ -140,11 +140,13 @@ def assert_profile(receipt, revision):
             if timing["samples"] != 5 or timing["returned"] != min(int(limit), case["target_rows"]):
                 raise ValueError("Incomplete measured exact ranking")
             profile = timing["connection_profile"]
-            for phase in ("binding", "job", "scope", "timeout", "rank"):
+            for phase in ("binding_timeout", "job", "scope", "rank"):
                 if profile["cursor_call_counts"][phase] != [1]:
                     raise ValueError("Missing expected actual cursor event")
+            if any(profile["cursor_call_counts"][phase] != [0] for phase in ("binding", "timeout")):
+                raise ValueError("Scoped read unexpectedly used separate binding or timeout round trips")
             required = ("start_to_checkout", "connection_residence", "checkin_to_return",
-                        "connection_residual", "cursor_rank")
+                        "connection_residual", "cursor_binding_timeout", "cursor_rank")
             if any(profile["phase_ms"][phase]["samples"] != 5 for phase in required):
                 raise ValueError("Incomplete pool/cursor event profile")
             # Only compact timings, dimensions and sample count; no SQL or

@@ -10,7 +10,7 @@ import time
 
 
 class ScopedConnectionProfile:
-    phases = ("binding", "job", "scope", "timeout", "rank", "other")
+    phases = ("binding", "binding_timeout", "job", "scope", "timeout", "rank", "other")
 
     def __init__(self, clock=time.perf_counter_ns):
         self.clock = clock
@@ -22,6 +22,7 @@ class ScopedConnectionProfile:
         prefix = statement.lstrip().lower()
         for start, phase in (
             ("select pg_catalog.current_schema()", "binding"),
+            ("with binding as materialized ", "binding_timeout"),
             ("select payload,state from ", "job"),
             ("select dimensions,profile_digest from ", "scope"),
             ("select pg_catalog.set_config(", "timeout"),

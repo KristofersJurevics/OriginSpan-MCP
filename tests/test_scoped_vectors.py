@@ -192,3 +192,54 @@ def test_fenced_static_dml_scope_exact_ranking_and_old_snapshots(tmp_path):
     finally:
         event.remove(SQLAlchemyEngine, "before_cursor_execute", record)
         engine.dispose()
+
+@real_pg
+def test_read_binding_timeout_preserves_guard_before_metadata_on_shadow_stale_missing(tmp_path):
+    migration = DiscoveryService(Config(tmp_path / "binding-guard", database_url=URL, shared=True),
+                                 migrate=True, provision_native_scoped=True)
+    migration.store.engine.dispose()
+    operator = create_engine(URL)
+    engine = create_engine(RUNTIME_URL or URL)
+    shadow = "read_shadow_" + uuid4().hex
+    empty = "read_empty_" + uuid4().hex
+    missing = "read_missing_" + uuid4().hex
+    quote = operator.dialect.identifier_preparer.quote_identifier
+    try:
+        with operator.begin() as conn:
+            conn.exec_driver_sql(f"CREATE SCHEMA {quote(shadow)}")
+            conn.exec_driver_sql(f"CREATE SCHEMA {quote(empty)}")
+            conn.exec_driver_sql(f"CREATE TABLE {quote(shadow)}.d3_jobs (id text)")
+            if RUNTIME_URL:
+                runtime_role = engine.url.username
+                for schema in (shadow, empty):
+                    conn.exec_driver_sql(f"GRANT USAGE ON SCHEMA {quote(schema)} TO {quote(runtime_role)}")
+        native = ScopedNativeVectors(engine)
+        recorded = []
+        def record(conn, cursor, statement, parameters, context, executemany):
+            recorded.append(statement.strip().lower())
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("SELECT pg_catalog.set_config('statement_timeout','2500',true)"))
+                recorded.clear()
+                native._binding(conn, read_timeout=True)
+                assert len(recorded) == 1 and recorded[0].startswith("with binding as materialized")
+                assert conn.execute(text("SELECT setting::integer FROM pg_catalog.pg_settings WHERE name='statement_timeout'")).scalar_one() == 10000
+            for schema in (shadow, empty, missing):
+                with engine.begin() as conn:
+                    conn.execute(text("SELECT pg_catalog.set_config('statement_timeout','2500',true)"))
+                    conn.execute(text("SELECT pg_catalog.set_config('search_path',:path,true)"),
+                                 {"path": schema})
+                    recorded.clear()
+                    with pytest.raises(ValueError, match="Native vector transaction catalog binding changed"):
+                        native._binding(conn, read_timeout=True)
+                    assert len(recorded) == 1 and recorded[0].startswith("with binding as materialized")
+                    assert conn.execute(text("SELECT setting::integer FROM pg_catalog.pg_settings WHERE name='statement_timeout'")).scalar_one() == 2500
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+    finally:
+        engine.dispose()
+        with operator.begin() as conn:
+            for schema in (shadow, empty):
+                conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {quote(schema)} CASCADE")
+        operator.dispose()

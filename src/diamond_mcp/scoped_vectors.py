@@ -81,13 +81,13 @@ class ScopedNativeVectors:
         self.equal = "OPERATOR(" + quote(extension) + ".=)"
         self.extension_schema = extension
 
-    def _binding(self, conn):
+    def _binding(self, conn, *, read_timeout=False):
         if conn.engine is not self.engine:
             raise ValueError("Native vector transaction belongs to a different database engine")
         # Catalog fencing uses unqualified relations; require the exact same
         # trusted app binding before any writes in that transaction.
-        matches = conn.execute(text(
-            "SELECT pg_catalog.current_schema()=:schema "
+        condition = (
+            "pg_catalog.current_schema()=:schema "
             "AND pg_catalog.to_regclass('d3_jobs')=pg_catalog.to_regclass(:jobs) "
             "AND pg_catalog.to_regclass('d3_tasks')=pg_catalog.to_regclass(:tasks) "
             "AND pg_catalog.to_regclass('d3_chunks')=pg_catalog.to_regclass(:chunks) "
@@ -95,8 +95,20 @@ class ScopedNativeVectors:
             "AND EXISTS (SELECT 1 FROM pg_catalog.pg_extension e "
             "JOIN pg_catalog.pg_namespace n ON n.oid=e.extnamespace "
             "WHERE e.extname='vector' AND n.nspname=:extension)"
-        ), {"schema": self.app_schema, "jobs": self.jobs, "tasks": self.tasks,
-            "chunks": self.chunks, "versions": self.versions, "extension": self.extension_schema}).scalar_one()
+        )
+        params = {"schema": self.app_schema, "jobs": self.jobs, "tasks": self.tasks,
+                  "chunks": self.chunks, "versions": self.versions, "extension": self.extension_schema}
+        if read_timeout:
+            # Only the read path combines binding and transaction-local timeout.
+            # Materialize the identical binding condition; CASE never sets the
+            # timeout on a false/NULL guard. No application table is read here.
+            matches = conn.execute(text(
+                "WITH binding AS MATERIALIZED (SELECT " + condition + " AS matches) "
+                "SELECT matches, CASE WHEN matches THEN "
+                "pg_catalog.set_config(\'statement_timeout\',\'10000\',true) END FROM binding"
+            ), params).one()[0]
+        else:
+            matches = conn.execute(text("SELECT " + condition), params).scalar_one()
         if not matches:
             raise ValueError("Native vector transaction catalog binding changed")
 
@@ -222,7 +234,7 @@ class ScopedNativeVectors:
         values = vector_values(query)
         scope = self._scope(project, app, job)
         with self.engine.connect() as conn:
-            self._binding(conn)
+            self._binding(conn, read_timeout=True)
             digest = self._job(conn, scope, profile, published=True)
             if digest is None:
                 raise ValueError("Native semantic query requires an admitted model profile")
@@ -237,7 +249,6 @@ class ScopedNativeVectors:
                 return []
             if row != (len(values), digest):
                 raise ValueError("Native query dimension or model profile differs from the analysis scope")
-            conn.execute(text("SELECT pg_catalog.set_config('statement_timeout','10000',true)"))
             # Materialization precludes whole-table ANN candidate selection.
             # The scoped primary key supports the first filter before ranking.
             return list(conn.execute(text(
