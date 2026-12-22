@@ -21,7 +21,8 @@ import time
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import create_engine, delete, text, update
+from sqlalchemy import create_engine, delete, event, text, update
+from scoped_connection_profile import ScopedConnectionProfile
 from sqlalchemy.engine import make_url
 
 from diamond_mcp.catalog import Catalog, active, chunks, jobs, tasks
@@ -174,7 +175,7 @@ def explain(native, project, app, job, query, limit):
     return {"planning_ms": report["Planning Time"], "execution_ms": report["Execution Time"], "nodes": nodes}
 
 
-def run_case(owner, runtime, state, n, dim, seed, warmups, repetitions):
+def run_case(owner, runtime, state, n, dim, seed, warmups, repetitions, profile_connection=False):
     schema = "bench_" + uuid4().hex
     admin = create_engine(owner)
     runtime_engine = None
@@ -230,6 +231,12 @@ def run_case(owner, runtime, state, n, dim, seed, warmups, repetitions):
         if storage > MAX_SCOPE_STORAGE:
             raise ValueError("Synthetic case exceeded its 256 MiB relation storage ceiling")
         timings = {}
+        profiler = ScopedConnectionProfile() if profile_connection else None
+        if profiler is not None:
+            event.listen(runtime_engine, 'checkout', profiler.checkout)
+            event.listen(runtime_engine, 'checkin', profiler.checkin)
+            event.listen(runtime_engine, 'before_cursor_execute', profiler.before_cursor)
+            event.listen(runtime_engine, 'after_cursor_execute', profiler.after_cursor)
         for k in LIMITS:
             oracle = expected[:k]
             if native.vectors("target", "app", job, profile(dim), query, k) != oracle:
@@ -237,14 +244,22 @@ def run_case(owner, runtime, state, n, dim, seed, warmups, repetitions):
             for _ in range(warmups):
                 native.vectors("target", "app", job, profile(dim), query, k)
             samples = []
+            if profiler is not None:
+                profiler.samples.clear()
             for _ in range(repetitions):
+                if profiler is not None:
+                    profiler.begin()
                 started = time.perf_counter_ns()
                 got = native.vectors("target", "app", job, profile(dim), query, k)
                 samples.append((time.perf_counter_ns() - started) / 1e6)
+                if profiler is not None:
+                    profiler.finish()
                 if got != oracle:
                     raise AssertionError("Measured retrieval differs from exact scoped oracle")
             timings[str(k)] = {**quantiles(samples), "returned": len(oracle),
                 "rank_sha256": hashlib.sha256(json.dumps(oracle).encode()).hexdigest()}
+            if profiler is not None:
+                timings[str(k)]["connection_profile"] = profiler.report(quantiles)
         return {"target_rows": n, "dimensions": dim, "foreign_same_dimension_rows": foreign_count,
                 "foreign_mixed_dimension_rows": 16, "rank_unchanged_after_foreign_rows": True,
                 "oracle": "Python float32-input cosine, ID tie order", "timings": timings,
@@ -270,6 +285,7 @@ def main():
     parser.add_argument("--repetitions", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261222)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument('--profile-connection', action='store_true', help='Record pool and cursor timings without SQL or parameters')
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision must be an exact lowercase Git SHA")
@@ -285,19 +301,20 @@ def main():
     results = []
     with tempfile.TemporaryDirectory(prefix="originspan-bench-state-") as directory:
         for n, dim in itertools.product(args.sizes, args.dimensions):
-            result = run_case(owner, runtime, Path(directory), n, dim, args.seed, args.warmups, args.repetitions)
+            result = run_case(owner, runtime, Path(directory), n, dim, args.seed, args.warmups, args.repetitions, args.profile_connection)
             results.append(result)
             print(f"Completed synthetic scope rows={n} dimensions={dim}", flush=True)
     report = {"revision": args.revision, "checked_at_utc": datetime.now(timezone.utc).isoformat(),
               "seed": args.seed, "warmups_per_case_and_limit": args.warmups,
               "repetitions_per_case_and_limit": args.repetitions, "parallel_query_workers": 0,
-              "hardware": hardware(), "cases": results,
+              "hardware": hardware(), "cases": results, "profile_connection": args.profile_connection,
               "limitations": [
                   "Disposable synthetic float32 vectors, one process and one fixed query per case; no model, source parsing, MCP transport or end-user SLA.",
                   "Warm repeated query timings include scoped native Python/DB method overhead; no claim of cold disk performance.",
                   "p50 median; p95/p99 nearest-rank estimates; small samples make p99 coarse.",
                   "Foreign-scope correctness checked before and after distractor insertion. Shared-machine resource contention is possible.",
-                  "Only exact retrieval measured; no HNSW construction, ANN recall or enterprise-scale extrapolation."
+                  "Only exact retrieval measured; no HNSW construction, ANN recall or enterprise-scale extrapolation.",
+                  "Optional timing instrumentation adds overhead. Start-to-checkout contains Python admission work and pool checkout/pre-ping; cursor times exclude later row iteration; residual includes Python, scheduling and rollback/reset."
               ]}
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(results)} synthetic case receipts", flush=True)

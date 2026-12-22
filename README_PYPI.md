@@ -6,7 +6,7 @@ Source-backed application discovery for MCP clients, with optional offline local
 
 OriginSpan indexes approved code, SQL, schemas, contracts and metadata into a versioned evidence corpus. AI clients retrieve application context, architecture, fields and lineage through MCP. An optional local controller produces cited discovery reports using separately provisioned model assets.
 
-**Status: pilot prerelease.** Business interpretations require review. No universal Copilot superiority, exhaustive discovery or enterprise-scale qualification is claimed.
+**Status: pilot prerelease.** The published 0.5.2rc2 wheel represents its November 4, 2026 publishing commit, not later source development on main. The current source must pass separate release qualification and receive a new distribution version before publication. Business interpretations require review. No universal Copilot superiority, exhaustive discovery or enterprise-scale qualification is claimed.
 
 ## What it provides
 
@@ -52,7 +52,7 @@ No live customer-record profiling, automatic source modification, arbitrary appl
 
 ## Project and license
 
-[Source and issues](https://github.com/kunaldrafts25/OriginSpan-MCP) Ãƒâ€šÃ‚Â· [Releases](https://github.com/kunaldrafts25/OriginSpan-MCP/releases) Ãƒâ€šÃ‚Â· [Apache-2.0 license](https://github.com/kunaldrafts25/OriginSpan-MCP/blob/main/LICENSE)
+[Source and issues](https://github.com/kunaldrafts25/OriginSpan-MCP) · [Releases](https://github.com/kunaldrafts25/OriginSpan-MCP/releases) · [Apache-2.0 license](https://github.com/kunaldrafts25/OriginSpan-MCP/blob/main/LICENSE)
 
 Model/runtime assets and optional dependencies retain their own licenses. See the supplied third-party notices and exact asset provenance before redistribution.
 
