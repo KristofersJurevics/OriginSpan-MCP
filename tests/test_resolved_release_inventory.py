@@ -103,3 +103,20 @@ def test_license_evidence_uses_only_installed_notice_hashes(tmp_path):
     assert evidence["notice_files"] == [{"name": "licenses/LICENSE",
         "sha256": hashlib.sha256(b"notice fixture").hexdigest()}]
     assert "notice fixture" not in repr(evidence)
+
+def test_pinned_bootstrap_evidence_matches_local_exact_wheel_and_remains_scanned():
+    report = {"version": "1", "install": [{
+        "metadata": {"name": "pip", "version": "26.3.1"},
+        "download_info": {"url": "file:///temporary/pip-26.3.1-py3-none-any.whl",
+                          "archive_info": {"hashes": {"sha256": DIGEST}}},
+        "requested": True, "is_direct": False, "is_yanked": False,
+    }]}
+    result = module.bootstrap_entry(report, DIGEST, "26.3.1")
+    assert result["toolchain_bootstrap"] is True
+    assert result["origin"] == "public_pypi_wheel"
+    assert result["archive_sha256"] == DIGEST
+    assert "temporary" not in repr(result)
+    with pytest.raises(ValueError, match="not verified"):
+        module.bootstrap_entry(report, "0" * 64, "26.3.1")
+    with pytest.raises(ValueError, match="not verified"):
+        module.bootstrap_entry(report, DIGEST, "25.0.1")

@@ -17,13 +17,51 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_TOOLS = ("setuptools==84.2.1", "wheel==0.48.0")
+PINNED_PIP_VERSION = "26.3.1"
+PINNED_PIP_SHA256 = "5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
+PINNED_PIP_URL = (
+    "https://files.pythonhosted.org/packages/81/58/"
+    "267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/"
+    "pip-26.3.1-py3-none-any.whl"
+)
+MAX_BOOTSTRAP_WHEEL_BYTES = 4 * 1024**2
 
 
 def run(args, *, cwd, env, timeout=120):
     subprocess.run([str(item) for item in args], cwd=cwd, env=env, timeout=timeout, check=True)
+
+
+def fetch_pinned_pip(work, opener=urlopen):
+    request = Request(PINNED_PIP_URL, headers={"User-Agent": "OriginSpan-CI-bootstrap/1"})
+    with opener(request, timeout=15) as response:
+        if response.geturl() != PINNED_PIP_URL:
+            raise ValueError("Unexpected pinned bootstrap wheel origin")
+        artifact = response.read(MAX_BOOTSTRAP_WHEEL_BYTES + 1)
+    if (len(artifact) > MAX_BOOTSTRAP_WHEEL_BYTES or
+            hashlib.sha256(artifact).hexdigest() != PINNED_PIP_SHA256):
+        raise ValueError("Pinned bootstrap pip wheel hash or size mismatch")
+    wheel = work / "pip-26.3.1-py3-none-any.whl"
+    wheel.write_bytes(artifact)
+    requirements = work / "bootstrap-pip.txt"
+    requirements.write_text(f"pip=={PINNED_PIP_VERSION} --hash=sha256:{PINNED_PIP_SHA256}\n", encoding="utf-8")
+    return wheel, requirements
+
+
+def pin_pip(python, *, wheel, requirements, report, cwd, env):
+    # ensurepip's bundled version is used once, offline, solely to install
+    # the hash-verified official pinned wheel. No untrusted dependency or index
+    # is opened by that bootstrap installer.
+    run([python, "-m", "pip", "--isolated", "install", "--no-index", "--no-deps",
+         "--no-cache-dir", "--disable-pip-version-check", "--only-binary=:all:",
+         "--require-hashes", "--force-reinstall", "--find-links", wheel.parent,
+         "--report", report, "-r", requirements], cwd=cwd, env=env)
+    run([python, "-I", "-c",
+         "import importlib.metadata as m,sys; assert m.version('pip') == sys.argv[1]",
+         PINNED_PIP_VERSION], cwd=cwd, env=env)
 
 
 def extract_archive(path, destination):
@@ -80,6 +118,9 @@ def main():
         bin_dir = "Scripts" if os.name == "nt" else "bin"
         executable = "python.exe" if os.name == "nt" else "python"
         build_python = venv / bin_dir / executable
+        pip_wheel, pip_requirements = fetch_pinned_pip(work)
+        pin_pip(build_python, wheel=pip_wheel, requirements=pip_requirements,
+                report=work / "build-pip-report.json", cwd=work, env=env)
         run([build_python, "-m", "pip", "--isolated", "install", "--no-cache-dir",
              "--disable-pip-version-check", *BUILD_TOOLS], cwd=work, env=env)
         output = work / "dist"
@@ -113,6 +154,9 @@ def main():
         installed = work / "installed-env"
         run([sys.executable, "-m", "venv", installed], cwd=run_dir, env=env)
         python = installed / bin_dir / executable
+        bootstrap_report = work / "installed-pip-report.json"
+        pin_pip(python, wheel=pip_wheel, requirements=pip_requirements,
+                report=bootstrap_report, cwd=run_dir, env=env)
         install_report = work / 'raw-install-report.json'
         run([python, "-m", "pip", "--isolated", "install", "--no-cache-dir",
              "--disable-pip-version-check", "--index-url", "https://pypi.org/simple",
@@ -121,7 +165,9 @@ def main():
         inventory = run_dir / "resolved_release_inventory.py"
         inventory.write_bytes((ROOT / "scripts" / "resolved_release_inventory.py").read_bytes())
         run([python, "-I", inventory, "--install-report", install_report,
-             "--candidate-wheel", wheel, "--output", work / "resolved-inventory.json"], cwd=run_dir, env=env)
+             "--candidate-wheel", wheel, "--bootstrap-report", bootstrap_report,
+             "--bootstrap-wheel", pip_wheel, "--bootstrap-version", PINNED_PIP_VERSION,
+             "--output", work / "resolved-inventory.json"], cwd=run_dir, env=env)
         # Raw report and sanitized inventory remain temporary and are never uploaded.
         suffix = ".exe" if os.name == "nt" else ""
         for cli in ("originspan", "diamond"):

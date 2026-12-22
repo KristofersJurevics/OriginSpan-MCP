@@ -34,6 +34,27 @@ def version_of(version):
     return version
 
 
+def bootstrap_entry(report, expected_sha, expected_version):
+    if report.get("version") != "1" or not isinstance(report.get("install"), list) or len(report["install"]) != 1:
+        raise ValueError("Unexpected pinned bootstrap pip report")
+    item = report["install"][0]
+    metadata = item["metadata"]
+    download = item.get("download_info", {})
+    url = urlsplit(download.get("url", ""))
+    archive = download.get("archive_info", {})
+    digest = archive.get("hashes", {}).get("sha256")
+    if digest is None and isinstance(archive.get("hash"), str) and archive["hash"].startswith("sha256="):
+        digest = archive["hash"].partition("=")[2]
+    if (name_of(metadata["name"]) != "pip" or version_of(metadata["version"]) != expected_version
+            or not isinstance(expected_sha, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_sha)
+            or digest != expected_sha or url.scheme != "file"
+            or not url.path.endswith(f"/pip-{expected_version}-py3-none-any.whl")
+            or item.get("requested") is not True or item.get("is_yanked") is not False):
+        raise ValueError("Pinned bootstrap pip artifact/version is not verified")
+    return {"version": expected_version, "archive_sha256": expected_sha,
+            "origin": "public_pypi_wheel", "requested": True, "toolchain_bootstrap": True}
+
+
 def report_entries(report, candidate_sha):
     if report.get("version") != "1" or not isinstance(report.get("install"), list):
         raise ValueError("Unsupported pip install report")
@@ -135,6 +156,9 @@ def main():
     parser.add_argument("--install-report", type=Path, required=True)
     parser.add_argument("--candidate-wheel", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--bootstrap-report", type=Path)
+    parser.add_argument("--bootstrap-wheel", type=Path)
+    parser.add_argument("--bootstrap-version")
     parser.add_argument("--check-pypi", action="store_true")
     parser.add_argument("--require-unpublished", action="store_true",
                         help="Fail closed unless public registry check finds a new version")
@@ -144,6 +168,13 @@ def main():
     root = Path(sys.prefix).resolve()
     candidate_sha = hashlib.sha256(args.candidate_wheel.read_bytes()).hexdigest()
     entries = report_entries(json.loads(args.install_report.read_text(encoding="utf-8")), candidate_sha)
+    bootstrap_args = (args.bootstrap_report, args.bootstrap_wheel, args.bootstrap_version)
+    if any(value is not None for value in bootstrap_args):
+        if not all(value is not None for value in bootstrap_args) or "pip" in entries:
+            raise ValueError("Complete and nonduplicate pinned bootstrap evidence required")
+        digest = hashlib.sha256(args.bootstrap_wheel.read_bytes()).hexdigest()
+        entries["pip"] = bootstrap_entry(
+            json.loads(args.bootstrap_report.read_text(encoding="utf-8")), digest, args.bootstrap_version)
     installed = {}
     for dist in md.distributions():
         name, version = name_of(dist.metadata["Name"]), version_of(dist.version)
