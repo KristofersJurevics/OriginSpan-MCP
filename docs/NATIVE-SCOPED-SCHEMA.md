@@ -53,6 +53,11 @@ validates finite nonzero float32 vectors and immutable admitted model profile,
 and writes static composite-key rows. Finalization checks scoped presence and
 vector equality; queries materialize the scope before exact cosine ranking.
 This component is deliberately **not connected to the CLI/API/worker runtime**
-yet. Mixed-backend queue routing, atomic pipeline integration, backend labels,
+yet. Internal admission and queue selection now distinguish legacy and scoped job
+markers. The existing pipeline cannot claim, reclaim, finalize or publish a scoped
+job; explicit cancellation remains supported. Unknown future markers are not
+consumed. This is not an upgrade barrier for older installed worker versions:
+stop older workers before any future scoped-runtime cutover. Scoped worker
+routing, atomic pipeline integration, backend labels,
 historical snapshot migration, and end-to-end worker qualification are separate
 gates. No existing runtime configuration selects this component.

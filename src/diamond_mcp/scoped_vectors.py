@@ -14,9 +14,10 @@ from sqlalchemy import text
 
 from .catalog import LeaseLost
 from .native_schema import NativeScopedSchema
+from .queue_backend import SCOPED_QUEUE
 
 
-BACKEND = "pgvector-scoped-exact"
+BACKEND = SCOPED_QUEUE
 MAX_DIMENSIONS = 2000
 MAX_BATCH = 512
 MAX_RESULTS = 150

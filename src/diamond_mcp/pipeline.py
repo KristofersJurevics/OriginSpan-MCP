@@ -6,6 +6,7 @@ The API can stop without losing the durable work queue.
 from __future__ import annotations
 
 from .compat import getenv
+from .queue_backend import LEGACY_QUEUE
 from .capture_bounds import (capture_stream, verify_identity, regular,
                              CHANGED, RESERVE)
 import ast
@@ -505,11 +506,16 @@ class Pipeline:
     def reconcile(self, job):
         c = self.catalog
         with c.engine.begin() as conn:
-            # Exhausted expired leases become visible dead letters, never a
-            # permanently RUNNING analysis after repeated worker crashes.
-            conn.execute(update(tasks).where(tasks.c.job == job, tasks.c.state == "RUNNING", tasks.c.lease_until < c.clock(conn), tasks.c.attempts >= 3)
+            # Ordinary recovery is restricted to this worker's queue. An
+            # explicitly cancelled job can be closed by either backend, but
+            # must never reach the publication branch below.
+            route = or_(c.queue_predicate(LEGACY_QUEUE), jobs.c.cancelled == 1)
+            allowed = select(jobs.c.id).where(jobs.c.id == job, route).exists()
+            # Preserve the task-before-job lock order used by claims.
+            conn.execute(update(tasks).where(tasks.c.job == job, allowed, tasks.c.state == "RUNNING",
+                         tasks.c.lease_until < c.clock(conn), tasks.c.attempts >= 3)
                          .values(state="DEAD", error="Worker lease expired after maximum attempts", token=None))
-            query = select(jobs).where(jobs.c.id == job)
+            query = select(jobs).where(jobs.c.id == job, route)
             if c.engine.dialect.name == "postgresql":
                 query = query.with_for_update()
             row = conn.execute(query).mappings().first()
@@ -555,7 +561,7 @@ class Pipeline:
                 conn.execute(text("UPDATE d3_interpretations SET status=CAST(:status AS text),payload=jsonb_set(payload::jsonb,'{status}',to_jsonb(CAST(:status AS text)),true)::text WHERE project=:p AND app=:a AND job<>:job AND status='ACCEPTED'"),dict(status="NEEDS_REVALIDATION",p=row["project"],a=row["app"],job=job))
 
     def step(self, owner, job=None, isolate=True):
-        task = self.catalog.claim(owner, job)
+        task = self.catalog.claim(owner, job, queue_backend=LEGACY_QUEUE)
         if not task:
             if job:
                 self.reconcile(job)
@@ -565,7 +571,8 @@ class Pipeline:
                 pending=select(tasks.c.id).where(tasks.c.job==jobs.c.id,tasks.c.state.in_(["PENDING","RUNNING"])).exists()
                 with self.catalog.engine.connect() as conn:
                     expired=select(tasks.c.id).where(tasks.c.job==jobs.c.id,tasks.c.state=="RUNNING",tasks.c.lease_until<self.catalog.clock(conn),tasks.c.attempts>=3).exists()
-                    recoverable=list(conn.execute(select(jobs.c.id).where(jobs.c.state.in_(["RUNNING","CANCELLING"]),or_(~pending,expired,jobs.c.cancelled==1)).limit(50)).scalars())
+                    recoverable=list(conn.execute(select(jobs.c.id).where(self.catalog.queue_predicate(LEGACY_QUEUE),
+                        jobs.c.state.in_(["RUNNING","CANCELLING"]),or_(~pending,expired,jobs.c.cancelled==1)).limit(50)).scalars())
                 for id_ in recoverable:
                     self.reconcile(id_)
             return False

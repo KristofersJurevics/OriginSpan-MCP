@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine as SQLAlchemyEngine
 
 from diamond_mcp.catalog import Catalog, LeaseLost, active, chunks, jobs, tasks
 from diamond_mcp.engine import Config
+from diamond_mcp.queue_backend import LEGACY_QUEUE, SCOPED_QUEUE
 from diamond_mcp.scoped_vectors import BACKEND, ScopedNativeVectors, job_metadata, profile_digest, vector_values
 from diamond_mcp.service import DiscoveryService
 
@@ -48,26 +49,27 @@ RUNTIME_URL = os.getenv("DIAMOND_TEST_PG_RUNTIME_URL")
 real_pg = pytest.mark.skipif(not URL, reason="Requires disposable PostgreSQL/pgvector fixture URL")
 
 
-def _task(catalog, job, project, app, kind):
+def _task(catalog, job, project, app, kind, queue_backend=SCOPED_QUEUE):
     id_ = uuid4().hex
     with catalog.engine.begin() as conn:
         conn.execute(tasks.insert().values(id=id_, job=job, project=project, app=app, kind=kind,
             state="PENDING", attempts=0, lease_until=0, available_at=0, payload="{}"))
-    task = catalog.claim("fixture-worker", job)
+    task = catalog.claim("fixture-worker", job, queue_backend=queue_backend)
     assert task["id"] == id_ and task["kind"] == kind
     return task
 
 
 def _begin(catalog, project, app, profile=PROFILE, *, scoped=True):
     payload = {"neural_profile": profile, **(job_metadata(profile) if scoped else {})}
-    job = catalog.create_job(project, app, "synthetic fixture", payload)
-    scanner = catalog.claim("fixture-scanner", job)
+    route = SCOPED_QUEUE if scoped else LEGACY_QUEUE
+    job = catalog.create_job(project, app, "synthetic fixture", payload, queue_backend=route)
+    scanner = catalog.claim("fixture-scanner", job, queue_backend=route)
     assert scanner["kind"] == "inventory"
     with catalog.engine.begin() as conn:
         catalog.fence(conn, scanner)
         conn.execute(update(tasks).where(tasks.c.id == scanner["id"]).values(state="DONE", token=None, lease_until=0))
         conn.execute(update(jobs).where(jobs.c.id == job).values(inventory_done=1))
-    return job, _task(catalog, job, project, app, "extract")
+    return job, _task(catalog, job, project, app, "extract", route)
 
 
 def _chunk(catalog, conn, task, id_, vector):
@@ -156,7 +158,7 @@ def test_fenced_static_dml_scope_exact_ranking_and_old_snapshots(tmp_path):
         # Stale token and forged project cannot write via any scoped DML path.
         with engine.begin() as conn:
             conn.execute(update(tasks).where(tasks.c.id == task["id"]).values(lease_until=0))
-        replacement = catalog.claim("replacement", failed)
+        replacement = catalog.claim("replacement", failed, queue_backend=SCOPED_QUEUE)
         assert replacement["token"] != task["token"]
         for invalid in (task, {**replacement, "project": "forged"}):
             with pytest.raises(LeaseLost), engine.begin() as conn:

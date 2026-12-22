@@ -6,6 +6,7 @@ PostgreSQL uses SKIP LOCKED; SQLite uses fenced compare-and-swap claims.
 from __future__ import annotations
 
 from .compat import getenv
+from .queue_backend import LEGACY_QUEUE, SCOPED_QUEUE, validate_queue_backend, require_admission_route
 import json
 import time
 import os
@@ -128,7 +129,8 @@ class Catalog:
             return float(conn.execute(text("SELECT extract(epoch FROM clock_timestamp())")).scalar())
         return time.time()
 
-    def create_job(self, project, app, source, payload):
+    def create_job(self, project, app, source, payload, *, queue_backend=LEGACY_QUEUE):
+        require_admission_route(payload, queue_backend)
         id_ = uuid4().hex
         try:
             with self.engine.begin() as conn:
@@ -162,11 +164,29 @@ class Catalog:
         return {**row, "payload": json.loads(row["payload"]), "tasks": counts,
                 "file_count": int(totals[0]), "source_bytes": int(totals[1]), "selected_files": int(totals[2])}
 
-    def claim(self, owner, job=None, lease_seconds=60):
+    def queue_predicate(self, queue_backend=LEGACY_QUEUE):
+        """Missing/null markers belong to legacy; unknown modes are never claimed."""
+        validate_queue_backend(queue_backend)
+        if self.engine.dialect.name == "sqlite":
+            marker = func.json_extract(jobs.c.payload, "$.native_backend")
+        elif self.engine.dialect.name == "postgresql":
+            from sqlalchemy.dialects.postgresql import JSONB
+            marker = jobs.c.payload.cast(JSONB)["native_backend"].astext
+        else:
+            raise ValueError("Unsupported database dialect for worker queue routing")
+        return marker.is_(None) if queue_backend == LEGACY_QUEUE else marker == SCOPED_QUEUE
+
+    def claim(self, owner, job=None, lease_seconds=60, *, queue_backend=LEGACY_QUEUE):
+        route = self.queue_predicate(queue_backend)
         for _ in range(10):
             with self.engine.begin() as conn:
+                if job:
+                    assignment = conn.execute(select(jobs.c.id, route.label("matches"))
+                                              .where(jobs.c.id == job)).first()
+                    if assignment is not None and not assignment.matches:
+                        raise ValueError("Analysis is assigned to a different worker backend")
                 clock=self.clock(conn)
-                eligible = and_(tasks.c.attempts < 3, jobs.c.cancelled == 0, jobs.c.state.in_(["QUEUED", "RUNNING"]),
+                eligible = and_(route, tasks.c.attempts < 3, jobs.c.cancelled == 0, jobs.c.state.in_(["QUEUED", "RUNNING"]),
                     or_(and_(tasks.c.state == "PENDING", tasks.c.available_at <= clock),
                         and_(tasks.c.state == "RUNNING", tasks.c.lease_until < clock)))
                 query = select(tasks).join(jobs, jobs.c.id == tasks.c.job).where(eligible)
