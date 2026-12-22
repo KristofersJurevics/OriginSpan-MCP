@@ -45,7 +45,7 @@ def resolve_jpql(expression, facts):
                 ambiguous.add(fact['entity'])
             mapping[fact['entity']][fact['name']]=value
     try:
-        tree=sqlglot.parse_one(expression)
+        tree=sqlglot.parse_one(expression, read='postgres')
         tables=list(tree.find_all(exp.Table))
         if not isinstance(tree,exp.Select) or len(tables)!=1 or list(tree.find_all(exp.Join)) or list(tree.find_all(exp.Subquery)):
             return None

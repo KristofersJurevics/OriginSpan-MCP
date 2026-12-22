@@ -186,7 +186,16 @@ def analyze_sql(sql: str, dialect: str = "postgres", schema: dict | None = None)
             source_selections = list(query.selects)
             if schema:
                 try:
-                    query=qualify(query.copy(),schema=schema,dialect=dialect,validate_qualify_columns=True,quote_identifiers=False,identify=False)
+                    candidate = query.copy()
+                    # Give unaliased expressions safe output names before schema
+                    # qualification can invent a literal-bearing alias. Wildcards
+                    # may expand to multiple columns, so only inspect the
+                    # qualified selection list after successful qualification.
+                    for position, selection in enumerate(list(candidate.selects)):
+                        if not isinstance(selection, (exp.Alias, exp.Column, exp.Star)):
+                            selection.replace(selection.copy().as_(f"projection_{position+1}"))
+                    query=qualify(candidate,schema=schema,dialect=dialect,validate_qualify_columns=True,quote_identifiers=False,identify=False)
+                    source_selections = list(query.selects)
                 except (SqlglotError,ValueError):
                     result["limitations"].append("Schema qualification incomplete; raw parser diagnostics withheld")
             for position,output in enumerate(query.named_selects):

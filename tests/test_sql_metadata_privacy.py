@@ -100,3 +100,48 @@ def test_sql_pipeline_cache_projection_and_public_inventory(tmp_path):
     assert MARKER not in json.dumps(new)
     assert new["queries"][0]["metadata_sql"] is not None
     assert "account" in new["queries"][0]["tables"]
+
+
+def test_schema_wildcard_expansion_preserves_names_and_redacts_unaliased_literals():
+    schema = {"person": {"id": "INT", "dob": "DATE"}}
+    result = analyze_sql("SELECT * FROM person", schema=schema)
+    assert set(result["outputs"]) == {"id", "dob"}
+    assert all(row["status"] == "AST_CONFIRMED" for row in result["lineage"])
+    mixed = analyze_sql(
+        f"SELECT p.*, '{MARKER}', p.dob AS birthday FROM person p", schema=schema
+    )
+    assert set(mixed["outputs"]) == {"id", "dob", "projection_2", "birthday"}
+    assert MARKER not in json.dumps(mixed)
+    assert any(row["output"] == "dob" and "person.dob" in row["sources"] for row in mixed["lineage"])
+
+
+def test_jpql_metadata_round_trip_preserves_static_mapping_without_literals(tmp_path):
+    from diamond_mcp.discovery_dossier import resolve_jpql
+
+    blob = tmp_path / "Repo.java"
+    work = tmp_path / "parser-work"
+    work.mkdir()
+    blob.write_text(
+        'interface Repo {\n'
+        f' @Query("SELECT p FROM Payment p WHERE p.paymentId > ?1 AND p.reference <> \'{MARKER}\'")\n'
+        ' List<Payment> find(long after);\n}\n',
+        encoding="utf-8",
+    )
+    parsed = parse_file(blob, "Repo.java", work)
+    query = next(item for item in parsed["sql"] if item["language"] == "JPQL")
+    assert MARKER not in json.dumps(query)
+    facts = [
+        dict(kind="orm_column", framework="jpa", entity="Payment", name=name,
+             table="PAYMENTS", column=column, file="Payment.java", line=index)
+        for index, (name, column) in enumerate(
+            [("paymentId", "PAYMENT_ID"), ("reference", "REFERENCE")], 1
+        )
+    ]
+    # Public inventory first reprojects stored metadata; the resolver must
+    # consume precisely that dialect's placeholder syntax without raw text.
+    resolved = resolve_jpql(metadata_sql(query["metadata_expression"]), facts)
+    assert resolved is not None
+    assert resolved["resolution"] == "EXPLICIT_JPA_MAPPING"
+    assert {"payment_id", "reference"} == set(resolved["analysis"]["outputs"])
+    assert MARKER not in json.dumps(resolved)
+    assert metadata_sql(resolved["metadata_sql"]) is not None
