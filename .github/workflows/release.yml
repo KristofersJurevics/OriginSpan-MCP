@@ -5,6 +5,11 @@ on:
       source_sha:
         description: Exact reviewed main source commit SHA
         required: true
+      release_kind:
+        description: Select a wheel-only prerelease; Windows pilot remains separate
+        type: choice
+        options: [pypi-wheel, windows-pilot]
+        required: true
       confirmation:
         description: Type BUILD-PILOT-PRERELEASE only after approval
         required: true
@@ -12,13 +17,13 @@ permissions:
   contents: read
 jobs:
   windows-pilot:
-    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'BUILD-PILOT-PRERELEASE' }}
+    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'BUILD-PILOT-PRERELEASE' && inputs.release_kind == 'windows-pilot' }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
       - name: Install and test source
@@ -43,7 +48,7 @@ jobs:
           $archive = (Get-ChildItem artifacts/release/*.zip).FullName
           python scripts/verify_release_install.py --archive $archive --output artifacts/release/windows-install-validation.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: originspan-windows-pilot
           path: |
@@ -52,3 +57,53 @@ jobs:
             artifacts/release/*.txt
             artifacts/wheel/*.whl
           if-no-files-found: error
+
+  build-pypi-wheel:
+    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'BUILD-PILOT-PRERELEASE' && inputs.release_kind == 'pypi-wheel' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Qualify exact wheel, registry and core advisories before retention
+        env:
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+          RELEASE_KIND: ${{ inputs.release_kind }}
+        run: python scripts/qualify_installed_package.py --audit-public-advisories --require-unpublished-release --check-strict-metadata --retain-release-wheel
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: originspan-qualified-pypi-wheel
+          path: |
+            artifacts/pypi-wheel/*.whl
+            artifacts/pypi-wheel/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  attest-pypi-wheel:
+    needs: build-pypi-wheel
+    if: ${{ github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha && inputs.confirmation == 'BUILD-PILOT-PRERELEASE' && inputs.release_kind == 'pypi-wheel' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: originspan-qualified-pypi-wheel
+          path: dist/
+      - name: Verify immutable same-run wheel checksum
+        working-directory: dist
+        run: |
+          test "$(find . -maxdepth 1 -type f -name '*.whl' | wc -l)" = 1
+          sha256sum --strict -c SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+        with:
+          subject-path: dist/*.whl

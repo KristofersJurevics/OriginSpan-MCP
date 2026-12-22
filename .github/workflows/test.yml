@@ -28,7 +28,7 @@ jobs:
       - name: Qualify installed wheel, local MCP and public dependency advisories
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.12' }}
         timeout-minutes: 8
-        run: python scripts/qualify_installed_package.py --audit-public-advisories ${{ github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' && '--require-unpublished-release' || '' }}
+        run: python scripts/qualify_installed_package.py --audit-public-advisories ${{ github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' && '--require-unpublished-release --check-strict-metadata' || '' }}
 
       - name: Qualify actual disposable Windows offline bundle
         if: ${{ matrix.os == 'windows-latest' && matrix.python == '3.13' && github.event_name == 'push' && github.repository == 'kunaldrafts25/OriginSpan-MCP' && github.ref == 'refs/heads/develop/originspan-enterprise' }}

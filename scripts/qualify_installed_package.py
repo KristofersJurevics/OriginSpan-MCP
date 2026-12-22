@@ -12,6 +12,8 @@ import csv
 import hashlib
 import io
 import os
+import re
+import shutil
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -103,12 +105,43 @@ def check_wheel(wheel, expected_version):
             raise ValueError('Candidate wheel name/version/prerelease status mismatch')
 
 
+def require_release_retention(env, revision, audit, unpublished):
+    if (not audit or not unpublished or env.get("GITHUB_ACTIONS") != "true"
+            or env.get("GITHUB_REPOSITORY") != "kunaldrafts25/OriginSpan-MCP"
+            or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or env.get("GITHUB_REF") != "refs/heads/main"
+            or env.get("GITHUB_SHA") != revision
+            or env.get("RELEASE_SOURCE_SHA") != revision
+            or not re.fullmatch(r"[a-f0-9]{40}", revision)
+            or env.get("RELEASE_CONFIRMATION") != "BUILD-PILOT-PRERELEASE"
+            or env.get("RELEASE_KIND") != "pypi-wheel"):
+        raise ValueError("Retaining a release wheel requires exact approved main dispatch and successful checks")
+
+
+def retain_release_wheel(wheel, destination):
+    # Only called after all qualification steps have completed successfully.
+    # Fresh fixed output directory; do not overwrite prior artifacts.
+    destination.mkdir(parents=True, exist_ok=False)
+    output = destination / wheel.name
+    shutil.copy2(wheel, output)
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    if hashlib.sha256(output.read_bytes()).hexdigest() != digest:
+        raise ValueError("Retained release wheel digest mismatch")
+    (destination / "SHA256SUMS.txt").write_text(f"{digest}  {wheel.name}\n", encoding="utf-8")
+    print("Exact qualified release wheel SHA256:", digest, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--audit-public-advisories', action='store_true',
                         help='Opt in to read-only public PyPI version advisory lookups')
     parser.add_argument('--require-unpublished-release', action='store_true', help='Read-only registry uniqueness gate for a provisional source candidate')
+    parser.add_argument("--check-strict-metadata", action="store_true", help="Check qualified wheel with isolated Twine")
+    parser.add_argument("--retain-release-wheel", action="store_true", help="Manual approved main wheel-only release build")
     args = parser.parse_args()
+    if args.retain_release_wheel:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        require_release_retention(os.environ, revision, args.audit_public_advisories and args.check_strict_metadata, args.require_unpublished_release)
     with tempfile.TemporaryDirectory(prefix="originspan-installed-") as directory:
         work = Path(directory)
         # Exclude all checkout state except exact tracked source.
@@ -200,6 +233,13 @@ def main():
             run([python, '-E', '-s', audit, '--inventory', work / 'resolved-inventory.json',
                  '--output', work / 'advisory-receipt.json', '--confirm-public-lookup'],
                 cwd=run_dir, env=env, timeout=120)
+
+        if args.check_strict_metadata:
+            strict_env = dict(env, EXPECTED_SHA256=hashlib.sha256(wheel.read_bytes()).hexdigest())
+            run([sys.executable, source / "scripts" / "check_release_twine.py", "--wheel", wheel],
+                cwd=run_dir, env=strict_env, timeout=180)
+        if args.retain_release_wheel:
+            retain_release_wheel(wheel, ROOT / "artifacts" / "pypi-wheel")
 
 
 if __name__ == "__main__":

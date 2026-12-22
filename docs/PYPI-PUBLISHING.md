@@ -27,12 +27,13 @@ This name is now registered. Use the current project's publisher settings for ma
 
 ## Publish
 
-1. Ensure the GitHub release exists and includes a wheel plus `SHA256SUMS.txt`.
-2. In GitHub Actions, select **Publish verified wheel to PyPI**.
-3. Select **Run workflow**, use the approved `main` revision, enter the exact approved source SHA, tag and explicit `PUBLISH-PYPI-PRERELEASE` confirmation. `v0.5.2rc2` is already published.
-4. The preparation job checks that the tag is a published release, verifies its tag points at the selected current main SHA, confirms the new version is unlisted using official PyPI JSON, downloads its wheel, and verifies matching checksum/version and independently signed build provenance from the approved `.github/workflows/release.yml` signer for that source SHA and main ref; then runs strict metadata validation. The existing build workflow does not yet produce that provenance, so actual publishing remains blocked until separately approved attested release tooling and tests exist.
-5. The publishing job runs in GitHub environment `pypi`, obtains a short-lived publishing identity and uploads the checked artifact to PyPI with attestations.
-6. Check https://pypi.org/project/originspan-mcp/ and test the exact new version in a new virtual environment. This example installs the already published pilot version, not a new release:
+1. Authorize the exact tested current main SHA and run **Build pilot release** on that SHA with `release_kind=pypi-wheel`, `source_sha=<exact current main SHA>`, and `confirmation=BUILD-PILOT-PRERELEASE`. The read-only build job repeats isolated whole-wheel, sdist member round-trip, installed CLI/MCP, official PyPI version uniqueness and core advisory checks. Only after all these pass, it retains the exact wheel and checksum in a one-day same-run artifact. A separate job with short-lived build-attestation privileges and no source checkout/dependency installation verifies and attests that exact wheel; no PyPI publish happens here.
+2. After both jobs succeed, download `originspan-qualified-pypi-wheel` before expiration, verify its SHA256 and source-bound build attestation using the exact approved main commit and trusted signer, and create the published GitHub **prerelease** tag `v0.5.2rc3` at that SHA with only this wheel and `SHA256SUMS.txt`. No Windows ZIP or container artifact is included in the wheel-only selection. Do not attach a different build.
+3. In GitHub Actions, select **Publish verified wheel to PyPI**.
+4. Select **Run workflow**, use the approved `main` revision, enter the exact approved source SHA, tag and explicit `PUBLISH-PYPI-PRERELEASE` confirmation. `v0.5.2rc2` is already published.
+5. The preparation job checks that the tag is a published release, verifies its tag points at the selected current main SHA, confirms the new version is unlisted using official PyPI JSON, downloads its wheel, and verifies matching checksum/version and independently signed build provenance from the approved `.github/workflows/release.yml` signer for that source SHA and main ref; then runs strict metadata validation. Strict metadata checking runs in an isolated toolchain without GitHub token, and the publishing job verifies the same exact digest again before requesting its short-lived publishing identity. The new build/attestation workflow must actually pass; source changes alone prove nothing.
+6. The publishing job runs in GitHub environment `pypi`, obtains a short-lived publishing identity and uploads the checked artifact to PyPI with attestations.
+7. Check https://pypi.org/project/originspan-mcp/ and test the exact new version in a new virtual environment. This example installs the already published pilot version, not a new release:
 
 ```console
 python -m pip install originspan-mcp==0.5.2rc2
@@ -44,3 +45,5 @@ A prerelease should be installed by exact version or with `--pre`. Uploaded vers
 If publishing reports an invalid publisher, check the exact repository, workflow filename, environment and PyPI project name. Do not paste account passwords or API tokens into issues.
 
 Primary references: https://docs.pypi.org/trusted-publishers/ and https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/.
+
+The Linux functional container fixture has unresolved OS advisories and is not a qualified release image; this manual wheel-only workflow does not build or publish it. It also does not produce a new Windows ZIP. Full runtime optional-profile, license and production readiness reviews remain separate.
