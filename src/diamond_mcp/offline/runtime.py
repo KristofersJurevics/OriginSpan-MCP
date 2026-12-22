@@ -18,6 +18,50 @@ from .fields import annotation_schema, select_fields, meaning_candidates
 from .grammar import compile_grammar
 
 
+# Native runtime has no need for application, cloud, database or MCP
+# credentials. Copy only the portable process-loader, locale and accelerator
+# device-selection settings required by reviewed locally provisioned binaries.
+_RUNTIME_ENV_ALLOWLIST = (
+    "PATH", "PATHEXT", "SystemRoot", "WINDIR",
+    "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+    "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES",
+    "NVIDIA_VISIBLE_DEVICES", "GGML_VK_VISIBLE_DEVICES",
+)
+
+
+def runtime_environment(private_dir: str | Path, parent=None) -> dict[str, str]:
+    """Build minimal child environment without enumerating ambient secrets.
+
+    PATH and Windows OS roots are retained for native loader compatibility.
+    Runtime binaries and dependencies still require approved provisioning;
+    an environment allowlist is not an OS filesystem or network sandbox.
+    """
+    parent = os.environ if parent is None else parent
+    env = {}
+    for name in _RUNTIME_ENV_ALLOWLIST:
+        value = parent.get(name)
+        # Windows names are case-insensitive; also support explicit mappings
+        # used by tests or launchers that represent SystemRoot in uppercase.
+        if value is None and name == "SystemRoot":
+            value = parent.get("SYSTEMROOT")
+        if isinstance(value, str) and value and "\x00" not in value:
+            env[name] = value
+    private = str(private_dir)
+    # No inherited home/cache path, proxy, dynamic-loader injection, Python
+    # module injection, service credential, or LLAMA_ARG_* override.
+    env.update({
+        "HOME": private, "USERPROFILE": private,
+        "APPDATA": private, "LOCALAPPDATA": private,
+        "TMPDIR": private, "TEMP": private, "TMP": private,
+        "XDG_CACHE_HOME": private, "XDG_CONFIG_HOME": private,
+        "XDG_DATA_HOME": private, "HF_HOME": private,
+        "HUGGINGFACE_HUB_CACHE": private, "TRANSFORMERS_CACHE": private,
+        "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+        "HF_HUB_DISABLE_TELEMETRY": "1", "NO_PROXY": "127.0.0.1,localhost",
+    })
+    return env
+
+
 class ContextExceeded(ValueError):
     pass
 
@@ -109,10 +153,11 @@ class LocalRuntime:
         command = [self.profile["runtime"]["path"], "-m", self.profile["model"]["path"],
                    "--host", "127.0.0.1", "--port", str(port), "-c", str(b["context"]),
                    "-np", "1", "-t", str(b["threads"]), "-ngl", str(b["gpu_layers"]), "--jinja", '--api-key-file', str(key_file)]
-        env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
+        env = runtime_environment(self.credential_dir.name)
         try:
             self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, env=env,
+                                            cwd=self.credential_dir.name,
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except BaseException:
             self.credential_dir.cleanup()
