@@ -85,9 +85,17 @@ class Catalog:
                     raise ValueError("Catalog schema version mismatch; run the documented migration")
 
     def migrate(self):
-        meta.create_all(self.engine)
+        from sqlalchemy import inspect
         with self.engine.begin() as conn:
-            current = conn.execute(select(versions.c.version).where(versions.c.component == "catalog")).scalar()
+            # Refuse unknown versions before creating any missing tables or
+            # indexes. Use the same connection for the check and migration.
+            current = None
+            if inspect(conn).has_table(versions.name):
+                current = conn.execute(select(versions.c.version).where(
+                    versions.c.component == "catalog")).scalar()
+            if current is not None and current not in {1, 2, 3, self.VERSION}:
+                raise ValueError("Unsupported catalog migration; database was left unchanged")
+            meta.create_all(conn)
             if current is None:
                 conn.execute(versions.insert().values(component="catalog", version=self.VERSION))
             elif current in {1,2,3}:
@@ -101,8 +109,6 @@ class Catalog:
                 if current<3 and self.engine.dialect.name=="postgresql":
                     conn.exec_driver_sql("ALTER TABLE d3_files ALTER COLUMN bytes TYPE BIGINT")
                 conn.execute(update(versions).where(versions.c.component=="catalog").values(version=self.VERSION))
-            elif current != self.VERSION:
-                raise ValueError("Unsupported catalog migration; database was left unchanged")
             if self.engine.dialect.name == "sqlite":
                 conn.exec_driver_sql("CREATE VIRTUAL TABLE IF NOT EXISTS d3_fts USING fts5(project UNINDEXED,app UNINDEXED,job UNINDEXED,id UNINDEXED,body)")
             else:
