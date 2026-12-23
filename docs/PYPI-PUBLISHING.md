@@ -20,7 +20,7 @@ Maintain the GitHub environment restriction to main-only deployments and the pro
 
 ## Release a new wheel prerelease
 
-Follow the [one-dispatch release procedure](ONE_DISPATCH_RELEASE.md). This is deliberately an explicit maintainer-approved release, not publication on every merge.
+Follow the [one-dispatch release procedure](ONE_DISPATCH_RELEASE.md). This is deliberately an explicit maintainer-approved release, not publication on every merge. Ordinary development CI continues qualifying published-version source (including metadata and public-advisory checks on the canonical development push); an unused registry version and tag are required only when publishing a new release.
 
 1. Review and merge the new prerelease version into protected `main`; record its full source SHA. Wait for successful exact-main push CI and all required checks. Confirm the tag, GitHub release and official PyPI version do not already exist.
 2. In [GitHub Actions](https://github.com/kunaldrafts25/OriginSpan-MCP/actions/workflows/publish-pypi.yml), select **Publish verified wheel to PyPI**, then **Run workflow** on `main`. The repository owner supplies `release_tag=v<version>` (matching package metadata exactly), `source_sha=<exact reviewed main SHA>`, and `confirmation=PUBLISH-PYPI-PRERELEASE`. These are placeholders, not commands to publish an existing version.
