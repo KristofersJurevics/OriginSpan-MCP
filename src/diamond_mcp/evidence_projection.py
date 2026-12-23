@@ -15,7 +15,7 @@ _TEXT = {
     "description": 6000, "declaration": 80, "extractor": 120,
     "extractor_version": 120, "source_sha256": 128, "snapshot": 128,
     "application_id": 120, "analysis_id": 120,
-    "entity": 300, "reference": 1000, "service": 300,
+    "entity": 300, "declaring_entity": 300, "reference": 1000, "service": 300,
     "owner": 200, "compiler_symbol": 2000, "index_file": 4096,
     "function": 300, "role": 120,
 }

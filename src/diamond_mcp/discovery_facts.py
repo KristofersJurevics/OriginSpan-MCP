@@ -21,6 +21,92 @@ def yaml_documents(source):
     return result
 
 
+def java_jpa_declarations(source):
+    """Bound static Java mapping extraction to annotated declarations.
+
+    Only explicit named table/column string literals are recorded. Never parse
+    comment/string text as Java code or attribute another class's field to an
+    outer entity. Kotlin extraction is intentionally outside this Java change.
+    """
+    from .structural import _syntax_parser
+    raw = source.encode('utf-8')
+    tree = _syntax_parser('java').parse(raw)
+
+    def text(node):
+        return raw[node.start_byte:node.end_byte].decode('utf-8')
+
+    def annotation(node, kind):
+        modifiers = next((c for c in node.named_children if c.type == 'modifiers'), None)
+        if modifiers is None:
+            return None
+        matches = []
+        for child in modifiers.named_children:
+            if child.type not in ('annotation', 'marker_annotation'):
+                continue
+            name = child.child_by_field_name('name')
+            if name is not None and text(name) in (kind, 'javax.persistence.' + kind, 'jakarta.persistence.' + kind):
+                matches.append(child)
+        return matches[0] if len(matches) == 1 and not matches[0].has_error else None
+
+    def explicit_name(node):
+        if node is None:
+            return None
+        args = node.child_by_field_name('arguments')
+        if args is None:
+            return None
+        values = []
+        for arg in args.named_children:
+            key = arg.child_by_field_name('key')
+            value = arg.child_by_field_name('value')
+            if key is not None and text(key) == 'name':
+                values.append(value)
+        if len(values) != 1 or values[0] is None or values[0].type != 'string_literal':
+            return None
+        value = text(values[0])
+        match = re.fullmatch(r'"([\w.]{1,160})"', value)
+        return match[1] if match else None
+
+    # Treat source syntax errors as unavailable rather than guessing bounds.
+    if tree.root_node.has_error:
+        return []
+    declarations = []
+    pending = [tree.root_node]
+    while pending:
+        node = pending.pop()
+        pending.extend(reversed(node.named_children))
+        if node.type != 'class_declaration':
+            continue
+        entity = annotation(node, 'Entity')
+        table = explicit_name(annotation(node, 'Table'))
+        name = node.child_by_field_name('name')
+        body = node.child_by_field_name('body')
+        if entity is None or table is None or name is None or body is None:
+            continue
+        entity_name = text(name)
+        if not re.fullmatch(r'[\w$]{1,160}', entity_name):
+            continue
+        # The existing resolver binds JPQL by class name. A custom entity
+        # name is a different binding; don't claim that mapping here.
+        args = entity.child_by_field_name('arguments')
+        if args is not None and args.named_children and explicit_name(entity) != entity_name:
+            continue
+        declarations.append(('orm_entity',entity_name,entity.start_point.row+1,dict(table=table,framework='jpa')))
+        for field in body.named_children:
+            if field.type != 'field_declaration':
+                continue
+            column_annotation = annotation(field, 'Column')
+            column = explicit_name(column_annotation)
+            variables = [child for child in field.named_children if child.type == 'variable_declarator']
+            if column is None or len(variables) != 1:
+                continue
+            identifier = variables[0].child_by_field_name('name')
+            if identifier is None or not re.fullmatch(r'[\w$]{1,160}',text(identifier)):
+                continue
+            declarations.append(('orm_column',text(identifier),column_annotation.start_point.row+1,
+                dict(table=table,entity=entity_name,column=column,framework='jpa')))
+    return sorted(declarations,key=lambda fact:fact[2])
+
+
 def extract_facts(source, file):
     facts = []
     suffix = Path(file).suffix.lower()
@@ -149,7 +235,10 @@ def extract_facts(source, file):
                     if isinstance(parent,ast.Assign) and isinstance(parent.value,ast.Call) and isinstance(parent.value.func,ast.Attribute) and parent.value.func.attr=='get' and code(parent.value.func.value) not in ('os.environ','environ') and not code(node.value).endswith('.config'):
                         add('transformation','lookup_enrichment',node.lineno,output=field,lookup=code(parent.value.func.value),
                             inputs=[code(a) for a in parent.value.args],function=context(node))
-    elif suffix in ('.java','.kt'):
+    elif suffix == '.java':
+        for kind, name, line, details in java_jpa_declarations(source):
+            add(kind, name, line, **details)
+    elif suffix == '.kt':
         # Comments are not executable declarations. Retain offsets and annotation strings.
         source=re.sub(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\n]*)',
             lambda match:match[1] if match[1] else re.sub(r'[^\n]',' ',match[0]),source)
@@ -250,7 +339,8 @@ def evidence_for_facts(facts):
             kind=fact['kind'],file=fact['file'],line=fact['line'],end_line=fact['line'],
             description=description[:1800],declaration='observed_fact',extractor=VERSION,extractor_version='1',
             search_text=description,entity=fact.get('table',''),
-            **{key:fact[key] for key in ('function','role') if key in fact}))
+            **{key:fact[key] for key in ('function','role') if key in fact},
+            **({'declaring_entity':fact['entity']} if fact.get('kind') == 'orm_column' and fact.get('framework') == 'jpa' and Path(fact['file']).suffix.lower() == '.java' and fact.get('entity') else {})))
     return [minimize_index_evidence(item) for item in items]
 
 
