@@ -86,6 +86,45 @@ Windows. Use container/job-level memory limits in a Windows production deploymen
 Native SCIP imports retain their bounded occurrence-reader constraints and do not
 make arbitrary giant compiler indexes automatically understood.
 
+## Plan a bounded rollout
+
+Record the workload and host limits before selecting worker concurrency. The
+production Compose file gives each API and worker container a 4 GiB memory
+limit, 256 PIDs and 128 MiB of temporary storage. It does not set a CPU quota
+or a source-byte quota. The app allows eight active analyses per project and
+requires 1 GiB of free space for admission in Compose. These controls do not
+size the host or reserve capacity for PostgreSQL, state and backups.
+
+1. Record the host's available CPU cores, RAM and disk budget. Account for
+   PostgreSQL, the API, every worker, the operating system and other processes
+   on the same host. Record any Compose override used to limit CPU.
+2. Select the worker replica count and an explicit per-project active analysis
+   limit. Set a source-byte quota and minimum free space appropriate to the
+   volume. Measure state and database growth separately from source bytes.
+3. On isolated synthetic data, start with one worker. Record the fixture's
+   file count and bytes, query set, overlap with background analyses, worker
+   count, image revision and host settings. Measure peak CPU/RAM, disk growth,
+   queue wait and end-to-end query p95 over repeated runs of the same queries.
+   Compare the measurements to an operator-defined p95 goal. Repeat the test
+   when raising concurrency or changing the storage quota.
+4. Save the settings and observed values for comparison. Reduce concurrency
+   or revisit capacity if the queue backs up, free space falls below the floor
+   or the p95 misses its goal.
+
+For a reproducible synthetic input, copy the same short licensed test fixture
+into 100 uniquely named files in a disposable source directory. Use no customer
+data or credentials. As an example of budget arithmetic, two Compose workers
+can use up to 8 GiB combined before counting the API, database or host. Measure
+the actual fixture on your target class of machine before choosing a limit.
+
+```sh
+python -m pytest -q tests/test_production_compose_budgets.py
+```
+
+The test reads the checked-in YAML and resolves the service anchors. It needs no
+containers, credentials or deployment. Workload measurements still need an
+isolated test host.
+
 ## Failure and cancellation
 
 Worker termination leaves a lease. Another worker reclaims it after expiry and
