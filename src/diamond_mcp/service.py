@@ -484,7 +484,8 @@ class DiscoveryService(LegacyEngine):
         from .sql_intelligence import metadata_sql, project_sql_analysis
         if not self.is_new(project,app,analysis):
             structure=self.store.get(project,app,"structural",analysis)
-            values=structure["sql"][offset:offset+limit]
+            queries=structure["sql"]
+            values=queries[offset:offset+limit]
             projected=[]
             for value in values:
                 safe=project_sql_analysis(value)
@@ -495,11 +496,12 @@ class DiscoveryService(LegacyEngine):
                     if type(evidence.get("line")) is int:
                         safe["line"]=evidence["line"]
                 projected.append(safe)
-            return dict(queries=projected,next_offset=offset+limit if len(values)==limit else None)
-        values=self.catalog.unit_page(project,app,analysis,"sql",limit,offset)
+            return dict(queries=projected,next_offset=offset+limit if offset+limit < len(queries) else None)
+        # Read one extra row to distinguish a full final page from a continuation.
+        values=self.catalog.unit_page(project,app,analysis,"sql",limit+1,offset)
         safe=[]
         orm_facts = None
-        for value in values:
+        for value in values[:limit]:
             if value.get("language")=="JPQL" and value.get("metadata_expression"):
                 from .discovery_dossier import facts_for, resolve_jpql
                 if orm_facts is None:
@@ -512,7 +514,7 @@ class DiscoveryService(LegacyEngine):
                 status=analysis_.get("status"),resolution=value.get("resolution"),mapping_evidence=value.get("mapping_evidence",[]),metadata_sql=metadata_sql(value.get("metadata_sql"), analysis_.get("dialect","postgres")),tables=analysis_.get("tables",[]),
                 columns=analysis_.get("columns",[]),schema_fields=analysis_.get("schema_fields",[]),
                 value_lineage=analysis_.get("value_lineage",[]),predicate_dependencies=analysis_.get("predicate_dependencies",[]),limitations=[redact(s)[:500] for s in analysis_.get("limitations",[])]))
-        return dict(queries=safe,next_offset=offset+limit if len(values)==limit else None,
+        return dict(queries=safe,next_offset=offset+limit if len(values)>limit else None,
             limitations=["Static query inventory; dynamic SQL remains unresolved", "Embedded literal values are not returned as customer data"])
 
     def sql_lineage(self, actor, project, app, analysis, sql, dialect="postgres"):
