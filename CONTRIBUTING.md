@@ -131,3 +131,26 @@ historical tests as freshly run.
 Maintainers review according to project scope and available capacity; there is
 no guaranteed response time or merge commitment. A concise reproducible report
 is more useful than a large speculative rewrite.
+
+## Maintainer-controlled integration
+
+Contribute from a fork; open a focused pull request targeting `main`. The
+repository maintains only `main` (protected release source) and
+`develop/originspan-enterprise` (maintainer integration and extended native
+checks). Do not request direct pushes to either branch.
+
+The main branch requires an up-to-date pull request, four GitHub Actions
+Ubuntu/Windows Python 3.12/3.13 checks, a fresh maintainer review, and resolved
+review conversations. Stale approvals are dismissed on new commits. Code-owner
+review is required for owned paths. The repository maintainer owns the final
+decision; CI is not approval. Merge commits preserve contributor history.
+
+Fork PRs execute on GitHub-hosted runners via `pull_request` with read-only
+repository permissions and no publication credentials. Established contributors'
+workflows run automatically; GitHub may still require approval for new GitHub
+accounts. Never use privileged workflows to execute unreviewed PR code.
+
+Package and release changes are reviewed with source. The PyPI release workflow
+is maintainer-triggered on the exact reviewed main revision, checks current CI
+and release identity, then qualifies and attests the wheel before publishing.
+No PR workflow can publish or approve its own merge.
