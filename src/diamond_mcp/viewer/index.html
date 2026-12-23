@@ -1,40 +1,300 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OriginSpan Discovery</title>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OriginSpan Discovery</title>
 <style>
-:root{font:15px system-ui;color:#dbe8ed;background:#0b141c}*{box-sizing:border-box}body{margin:0}header{padding:24px 32px;border-bottom:1px solid #243543;display:flex;align-items:center;gap:16px}h1{font-size:21px;margin:0}small,.muted{color:#9eb2bf}main{max-width:1450px;margin:auto;padding:24px}section,.card{background:#101f2a;border:1px solid #2a3e4c;border-radius:12px;padding:20px;margin-bottom:18px}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}label{display:grid;gap:6px}input,select,textarea,button{font:inherit;border:1px solid #3b5464;border-radius:7px;padding:10px;background:#132735;color:#e1eef2}button{cursor:pointer}button.primary{background:#20695f}button:hover{border-color:#64d2ba}textarea{width:100%;min-height:140px}nav{display:flex;gap:12px;margin:24px 0}.active{background:#20695f}#status{min-height:24px;color:#e1bd75}#graph{overflow:auto;max-height:650px;border:1px solid #2c414f;border-radius:8px}svg text{fill:#dbe8ed;font:13px system-ui}.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}.tag{font-size:12px;color:#83ddc6}.finding{padding:15px;border-top:1px solid #29404e}.finding h3{margin:4px 0}.finding p{white-space:pre-wrap;overflow-wrap:anywhere}code,pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b2d9cf}table{width:100%;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid #2c414f}#details{white-space:pre-wrap}a{color:#8fdfc8}input[type=password]{min-width:260px}.spacer{flex:1}@media(max-width:800px){.cols{grid-template-columns:1fr}main{padding:14px}header{padding:18px}}
-</style></head><body>
-<header><span style="font-size:28px;color:#7de0c4">◇</span><div><h1>OriginSpan Discovery</h1><small>Evidence before interpretation</small></div><span class="spacer"></span><small>Conversation stays in your AI client</small></header>
+:root{color-scheme:dark;--bg:#0b1018;--surface:#131c27;--deep:#0e1621;--line:#334454;--text:#eef4f8;--mute:#b9c8d5;--aqua:#79e0c6;--accent:#1a554a;--warn:#f5d799;--error:#ffb7b7;font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:var(--bg)}h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:-.025em;font-weight:680}h2{font-size:21px;letter-spacing:-.03em;line-height:1.25}h3{font-size:16px;line-height:1.4}p{margin-top:8px}small,.muted{color:var(--mute)}small{font-size:12px}
+.header{border-bottom:1px solid var(--line);background:#0e1621}.header-inner{max-width:1480px;margin:auto;padding:20px 32px;display:flex;align-items:center;gap:12px}.brandmark{width:38px;height:38px;display:grid;place-items:center;border:1px solid #397668;border-radius:11px;color:var(--aqua);background:#18342f;font-size:26px;line-height:1}.header-note{font-size:12px;color:var(--mute);margin-left:auto;text-align:right}
+main{max-width:1480px;margin:auto;padding:30px 32px 56px}.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:.095em;text-transform:uppercase;color:var(--aqua);margin:0 0 6px}.intro h2{font-size:30px;font-weight:650;letter-spacing:-.055em}.intro p{max-width:740px}.pilot{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;border:1px solid #55564c;background:#242623;color:#eadcc0;border-radius:999px;font-size:11px;font-weight:650;letter-spacing:.05em;padding:7px 11px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}.panel+.panel{margin-top:18px}.panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px}.panel-head p{font-size:13px;max-width:650px}.step{color:var(--aqua);font-size:11px;font-weight:750;letter-spacing:.07em;margin-right:8px}
+.connection-grid{display:grid;grid-template-columns:minmax(120px,1fr) minmax(190px,1.5fr) auto;gap:12px;align-items:end}.scope-grid{display:grid;grid-template-columns:minmax(120px,1fr) minmax(180px,1.4fr) auto;gap:12px;align-items:end;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+label{font-size:12px;font-weight:650;display:flex;flex-direction:column;gap:5px;min-width:0}label.check{flex-direction:row;align-items:center;font-weight:500;font-size:13px;min-height:42px}label input:not([type=checkbox]),label select{width:100%}input,select,textarea,button{font:inherit;border:1px solid #485f71;border-radius:8px;padding:10px 12px;background:var(--deep);color:var(--text);min-width:0}input,select,button{min-height:43px}input::placeholder,textarea::placeholder{color:#a5b7c6;opacity:1}input[type=checkbox]{accent-color:var(--aqua);width:19px;height:19px;min-height:0;flex:0 0 auto}input[type=file]{max-width:100%;font-size:13px;padding:7px}button{cursor:pointer;font-weight:620;line-height:1.25;background:#202f3d}button.primary{background:var(--accent);border-color:#4c9a86}button:hover:not(:disabled){background:#29414f;border-color:var(--aqua)}button.primary:hover:not(:disabled){background:#276d5d}button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.52;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--aqua);outline-offset:3px}textarea{width:100%;min-height:158px;resize:vertical;font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+details{margin-top:16px;border:1px solid var(--line);border-radius:9px;background:var(--deep);padding:12px 14px}summary{cursor:pointer;font-weight:650;font-size:13px;color:var(--text)}details>p{font-size:13px}details .row{margin-top:12px}.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row>*{min-width:0}.row label{flex:1 1 150px}.row label.check{flex:0 1 auto}.statusbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--deep);border:1px solid var(--line);border-radius:9px;margin:16px 0;color:var(--mute);font-size:13px;min-height:52px}.statusbar .badge{font-size:11px;border:1px solid #5e7180;padding:4px 8px;border-radius:6px;font-weight:750;white-space:nowrap;color:var(--text);letter-spacing:.03em}.statusbar[data-tone=ready] .badge{border-color:#4c9a86;color:var(--aqua)}.statusbar[data-tone=warning] .badge{border-color:#ba985f;color:var(--warn)}.statusbar[data-tone=error] .badge{border-color:#c97979;color:var(--error)}#status{overflow-wrap:anywhere;flex:1 1 220px}#scope-label{margin-left:auto;color:var(--text);overflow-wrap:anywhere;max-width:50%}
+nav{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:9px;margin:26px 0 18px}nav button{padding:10px 16px;border-color:transparent;background:transparent;color:var(--mute);flex:0 1 auto}nav button[aria-pressed=true]{background:#1c3d39;border:1px solid #497e74;color:#e4fff8}nav button:hover:not(:disabled){color:var(--text)}.workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr);gap:18px;align-items:start}.workspace .panel+.panel{margin-top:0}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.cols .panel+.panel{margin-top:0}.toolbar{border-top:1px solid var(--line);padding-top:14px;margin:4px 0 12px;display:flex;align-items:end;flex-wrap:wrap;gap:10px}.toolbar label{flex:1 1 150px}.hint{font-size:13px;color:var(--mute)}.empty{margin-top:12px;padding:18px;border:1px dashed #455a6c;border-radius:8px;color:var(--mute);font-size:13px;background:#111c27;overflow-wrap:anywhere}
+#graph{overflow:auto;max-height:580px;min-height:110px;border:1px solid var(--line);border-radius:10px;background:#0e1823;background-image:radial-gradient(#263747 1px,transparent 1px);background-size:18px 18px;scrollbar-color:#5a7585 #152330}#graph svg{display:block}svg text{fill:var(--text);font:13px system-ui}svg [role=button]:focus-visible rect{stroke:var(--aqua);stroke-width:3px}.graph-meta{font-size:13px;margin:12px 0;color:var(--mute);overflow-wrap:anywhere}#graphlist{max-height:260px;overflow:auto;margin:10px 0 0;padding:0;list-style:none}#graphlist li+li{border-top:1px solid var(--line)}#graphlist button{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;border:none;border-radius:5px;padding:9px;background:transparent;overflow-wrap:anywhere}.node-kind{color:var(--mute);font-weight:400;font-size:12px}#details{overflow-wrap:anywhere;min-height:180px}#details h2{font-size:19px}#details button{margin:12px 0 0}.rule{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.finding{padding:16px 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}.finding:first-child{border-top:none;padding-top:12px}.finding p{white-space:pre-wrap}.finding input{max-width:100%;margin:12px 0}.finding button{margin:6px 8px 0 0}.tag{display:inline-block;font-size:11px;letter-spacing:.025em;color:#c7f5e8;background:#1a3934;border:1px solid #477c70;border-radius:5px;padding:3px 7px;margin-bottom:8px;overflow-wrap:anywhere}code,pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c2e6dd}pre{background:#0b141e;border:1px solid var(--line);padding:12px;border-radius:7px;font-size:12px;max-width:100%;overflow:auto}#coverage p,#inventory p,#sqlresult p{overflow-wrap:anywhere}#sqlresult small{display:block;margin:5px 0 12px}.result-section{margin:16px 0 8px;font-size:16px}a{color:var(--aqua)}.footer-note{font-size:12px;color:var(--mute);margin-top:24px}.spacer{flex:1}
+@media(max-width:950px){.workspace{grid-template-columns:1fr}.workspace .panel+.panel{margin-top:0}.intro h2{font-size:26px}}
+@media(max-width:700px){main{padding:22px 16px 36px}.header-inner{padding:16px}.header-note{display:none}.intro{align-items:flex-start;flex-direction:column;gap:11px}.intro h2{font-size:25px}.panel{padding:16px}.connection-grid,.scope-grid,.cols{grid-template-columns:minmax(0,1fr)}.connection-grid button,.scope-grid button{width:100%}nav{gap:3px}nav button{flex:1 1 100px;padding:9px 8px;font-size:13px}#scope-label{max-width:100%;margin-left:0}.panel-head{flex-direction:column}.statusbar{align-items:flex-start}.toolbar button{flex:1 1 130px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Quiet paper workbench in a dark frame: source data remains the focal point. */
+:root{color-scheme:light;--bg:#15222a;--surface:#f7f4ec;--deep:#efebe1;--line:#b9beb0;--text:#17282b;--mute:#4c5a59;--aqua:#176652;--accent:#1d5a4b;--warn:#79511b;--error:#942d30}
+.header{background:#111e25;border-color:#42565b;color:#eef4ef}.header small,.header-note{color:#b9c9c5}.brandmark{background:#214137;border-color:#477f6f;color:#a8efd9}
+main{background:#e8e4d9;width:calc(100% - 48px);max-width:1480px;margin:22px auto 32px;border:1px solid #38494d;border-radius:12px;padding:30px 32px 42px}
+.panel{border-radius:9px}.pilot{border-color:#848a74;color:#4a4e37;background:#e5e5d5;border-radius:5px}
+input,select,textarea,button{background:#fffdf7;border-color:#8e9c92;color:var(--text);border-radius:5px}
+input::placeholder,textarea::placeholder{color:#596560}button{background:#e6e9df}button.primary{color:#f5fff9;border-color:#285e4d;background:var(--accent)}
+button:hover:not(:disabled){background:#d3e0d3;border-color:#397765}button.primary:hover:not(:disabled){background:#18493e}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline-color:#266c5b}
+details{border-radius:5px;background:#eeeadf}.statusbar{background:#efebe1;border-radius:5px}
+.statusbar .badge{color:#344a43;border-radius:4px;border-color:#87958a}.statusbar[data-tone=ready] .badge{border-color:#4d8371;color:#176652}.statusbar[data-tone=warning] .badge{border-color:#a9854a;color:#79511b}.statusbar[data-tone=error] .badge{border-color:#b86d6f;color:#942d30}
+nav button[aria-pressed=true]{background:#d5e5da;border:1px solid #638f7d;color:#154738}nav button{color:#4d5e56}
+.empty{border-color:#aeb9ab;background:#efede4}.finding{border-color:var(--line)}.tag{background:#dfece3;border-color:#8ea99a;color:#1f5d4e;border-radius:4px}
+#graph{background:#eae9df;background-image:radial-gradient(#c6cec2 1px,transparent 1px);border-radius:5px;scrollbar-color:#82978d #e1e4d9}svg text{fill:var(--text)}
+code,pre{color:#244c41}pre{background:#edeadf;border-color:#b5bdb0;border-radius:5px}.node-kind{color:var(--mute)}
+@media(max-width:700px){main{width:100%;border-radius:0;margin:0;border:0;padding:22px 16px 36px}.panel{border-radius:6px}}
+</style></head>
+<body>
+<header class="header"><div class="header-inner"><span class="brandmark" aria-hidden="true">◇</span><div><h1>OriginSpan Discovery</h1><small>Evidence workspace</small></div><div class="header-note">Conversation stays in your AI client.<br>Portability and evidence, not automation of approvals.</div></div></header>
 <main>
-<section><div class="row"><label>Project<input id="project" value="local"></label><label>Viewer / identity token<input id="token" type="password" autocomplete="off" placeholder="Token remains in this tab only"></label><button id="connect" class="primary">Connect</button><label>Application<select id="application"><option value="">Select an application</option></select></label><label>Analysis<select id="analysis"><option value="">Select a snapshot</option></select></label><button id="refresh">Refresh</button></div>
-<details style="margin-top:15px"><summary>Add an application or import metadata</summary><p class="muted">Use approved code, schemas, contracts and dictionaries. Uploads are ZIP snapshots; raw record files are outside scope.</p><div class="row"><input id="appname" placeholder="Application name"><input id="localpath" placeholder="Local approved folder (local server only)"><button id="register">Register</button><input id="zip" type="file" accept=".zip"><button id="upload">Upload ZIP</button><button id="analyze">Analyze selected application</button></div></details></section>
-<div id="status" role="status" aria-live="polite"></div>
-<nav><button data-view="architecture" class="active">Architecture</button><button data-view="lineage">Lineage</button><button data-view="evidence">Evidence & review</button></nav>
-<div id="architecture"><section><div class="row"><div><h2>Application relationships</h2><p class="muted">Grouped by service and artifact type. Select a node to inspect its evidence or expand recorded relationships.</p></div><span class="spacer"></span><label>Filter nodes<input id="filter" placeholder="Name, service or type"></label><label>View<select id="graphmode"><option value="overview">Service architecture</option><option value="evidence">Detailed evidence</option></select></label><button id="more">Load next page</button></div><p id="graphcount" class="muted"></p><div id="graph"></div><details><summary>Diagram source and extraction coverage</summary><pre id="diagram"></pre><button id="coveragego">Inspect coverage</button><div id="coverage"></div></details></section><section id="details">Select a node to inspect its source location and extraction method.</section></div>
-<div id="lineage" hidden><div class="cols"><section><h2>How does this query produce its outputs?</h2><p class="muted">Value lineage explains where an output comes from. Conditions explain which rows participate.</p><textarea id="sql" aria-label="SQL query">SELECT c.email AS contact FROM customer c WHERE c.active = TRUE</textarea><button id="lineagego" class="primary">Explain static SQL</button><button id="inventorygo">Find SQL in the application</button><div id="inventory"></div></section><section id="sqlresult"><h2>Outputs and selection conditions</h2><p class="muted">Analyze a query to see value sources, filters, joins and unresolved references.</p></section></div></div>
-<div id="evidence" hidden><section><h2>Find evidence using your vocabulary</h2><div class="row"><input id="query" style="flex:1" placeholder="For example: identifier used to correlate requests"><button id="search" class="primary">Search</button><label><span>Source excerpts</span><input id="excerpts" type="checkbox"></label></div><p class="muted">Raw excerpts require application-level permission. Search results do not establish business meaning.</p><div id="findings"></div></section><section><h2>Interpretations awaiting review</h2><p class="muted">Your AI proposes interpretations through MCP. A separate reviewer accepts or corrects them. Re-analysis makes old approvals require revalidation.</p><div id="suggestions"></div></section></div>
+<div class="intro"><div><p class="eyebrow">Application intelligence</p><h2>Trace the evidence behind the explanation.</h2><p class="muted">Connect to an authorized project, inspect an analysis snapshot, and distinguish recorded facts from interpretations and gaps.</p></div><span class="pilot">ALPHA · PILOT</span></div>
+<section class="panel" aria-labelledby="connect-heading"><div class="panel-head"><div><h2 id="connect-heading">Connect &amp; choose a snapshot</h2><p class="muted">The token stays in this tab. Project and snapshot determine what you see; the server checks access.</p></div></div>
+<div class="connection-grid"><label>Project<input id="project" value="local" spellcheck="false" autocomplete="off"></label><label>Viewer / identity token<input id="token" type="password" autocomplete="off" placeholder="Paste your authorized token"></label><button id="connect" class="primary">Connect</button></div>
+<div class="scope-grid"><label>Application<select id="application" disabled><option value="">Select an application</option></select></label><label>Analysis snapshot<select id="analysis" disabled><option value="">Select a snapshot</option></select></label><button id="refresh" disabled>Refresh</button></div>
+<details><summary>Add an application or import metadata</summary><p class="muted">Use approved code, schemas, contracts and dictionaries only. ZIP snapshots are for approved source metadata; raw record files are outside scope.</p><div class="row"><label>Application name<input id="appname" placeholder="e.g. Claims API"></label><label>Approved local folder<input id="localpath" placeholder="Local server only"></label><button id="register" disabled>Register</button></div><div class="row"><label>Approved ZIP archive<input id="zip" type="file" accept=".zip"></label><button id="upload" disabled>Upload ZIP</button><button id="analyze" disabled>Analyze selected application</button></div></details>
+</section>
+<div id="statusbar" class="statusbar" data-tone="idle"><span id="state-badge" class="badge" aria-hidden="true">NOT CONNECTED</span><span id="status" role="status" aria-live="polite">Connect to a project to load an authorized application.</span><span id="scope-label">No snapshot selected</span></div>
+<nav aria-label="Evidence views"><button data-view="architecture" aria-pressed="true" aria-controls="architecture">Architecture</button><button data-view="lineage" aria-pressed="false" aria-controls="lineage">Lineage</button><button data-view="evidence" aria-pressed="false" aria-controls="evidence">Evidence &amp; review</button></nav>
+<div id="architecture"><div class="workspace">
+<section class="panel" aria-labelledby="graph-heading"><div class="panel-head"><div><p class="eyebrow">Relationships</p><h2 id="graph-heading">Application relationships</h2><p class="muted">Groups and dependencies extracted from source; select a node for its evidence. This is not observed runtime traffic.</p></div></div>
+<div class="toolbar"><label>Filter nodes<input id="filter" placeholder="Name, service or type" disabled></label><label>View<select id="graphmode" disabled><option value="overview">Service architecture</option><option value="evidence">Detailed evidence</option></select></label><button id="more" disabled>Load next page</button></div><p id="graphcount" class="graph-meta">Select a completed or partial snapshot.</p><div id="graph" tabindex="0" aria-label="Scrollable application relationship graph"><p class="empty">No graph loaded.</p></div>
+<details><summary>Keyboard-friendly node list</summary><ul id="graphlist"><li class="hint">No nodes loaded.</li></ul></details>
+<details><summary>Diagram source and extraction coverage</summary><pre id="diagram">No diagram loaded.</pre><button id="coveragego" disabled>Inspect coverage</button><div id="coverage"></div><button id="coverage-more" hidden disabled>Load next coverage page</button></details></section>
+<section class="panel" id="details" tabindex="-1" aria-labelledby="detail-heading"><p class="eyebrow">Source evidence</p><h2 id="detail-heading">Node details</h2><p class="empty">Select a graph node or a node in the list to inspect source location and extraction method.</p></section>
+</div></div>
+<div id="lineage" hidden><div class="cols"><section class="panel"><p class="eyebrow">Static analysis</p><h2>How does this query produce its outputs?</h2><p class="muted">Value lineage explains where an output comes from; selection conditions explain which rows participate. Queries are analyzed statically, not executed.</p><label class="rule">SQL query<textarea id="sql" placeholder="SELECT a.field FROM approved_table a" disabled></textarea></label><div class="row" style="margin-top:12px"><button id="lineagego" class="primary" disabled>Explain static SQL</button><button id="inventorygo" disabled>Find SQL in the application</button></div><div id="inventory"></div><button id="inventory-more" hidden disabled>Load next SQL page</button></section><section class="panel" id="sqlresult"><p class="eyebrow">Result</p><h2>Outputs and selection conditions</h2><p class="empty">Analyze a query to see value sources, filters, joins and unresolved references.</p></section></div></div>
+<div id="evidence" hidden><section class="panel"><p class="eyebrow">Source findings</p><h2>Find evidence using your vocabulary</h2><p class="muted">Search for an identifier or business term. Results are source evidence, not confirmed business meaning.</p><div class="toolbar"><label>Search terms<input id="query" placeholder="e.g. renewal deadline" disabled></label><button id="search" class="primary" disabled>Search</button><label class="check"><input id="excerpts" type="checkbox" disabled>Include source excerpts</label></div><p class="hint">Raw excerpts require application-level permission.</p><div id="findings"><p class="empty">No search run for this snapshot.</p></div></section>
+<section class="panel"><p class="eyebrow">Human review</p><h2>Interpretations awaiting review</h2><p class="muted">Your AI proposes interpretations through MCP. A separate reviewer accepts or corrects them. Re-analysis makes old approvals require revalidation.</p><div id="suggestions"><p class="empty">Select a snapshot to view recorded hypotheses.</p></div></section></div>
+<p class="footer-note">OriginSpan distinguishes observed source facts, retrieval results and human-approved interpretations. Unsupported or missing evidence remains unresolved.</p>
 </main>
 <script>
-const $=id=>document.getElementById(id);let nodes=[],edges=[],offset=0;
+'use strict';
+const $=id=>document.getElementById(id);
+let nodes=[],edges=[],offset=null,coverageOffset=null,sqlOffset=null,connected=false,busy=false,generation=0,scopeAbort=new AbortController();
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-function status(text){$('status').textContent=text}
-async function api(action,method='GET',body,params={}){const p=new URLSearchParams({application:$('application').value,analysis:$('analysis').value,...params});const r=await fetch('/api/'+encodeURIComponent($('project').value)+'/'+action+'?'+p,{method,headers:{Authorization:'Bearer '+$('token').value,...(body&&! (body instanceof File)?{'Content-Type':'application/json'}:{})},body:body?(body instanceof File?body:JSON.stringify(body)):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
-async function run(fn){try{status('Working…');await fn();status('Ready')}catch(e){status(e.message)}}
-function placeholder(text){const option=el('option',text);option.value='';return option}
-async function applications(){const list=await api('applications');$('application').replaceChildren(placeholder('Select an application'));for(const a of list){const o=el('option',a.name);o.value=a.id;$('application').append(o)}}
-async function analyses(){const list=await api('analyses');$('analysis').replaceChildren(placeholder('Select a snapshot'));for(const a of list.sort((a,b)=>b.created_at.localeCompare(a.created_at))){const o=el('option',a.created_at.slice(0,19)+' · '+a.status);o.value=a.id;o.disabled=!['COMPLETED','PARTIAL'].includes(a.status);$('analysis').append(o)}const ready=[...$('analysis').options].find(o=>o.value&&!o.disabled);if(ready){$('analysis').value=ready.value;await loadGraph(true);await suggestions()}}
-$('connect').onclick=()=>run(applications);$('application').onchange=()=>run(analyses);$('refresh').onclick=()=>run(analyses);$('analysis').onchange=()=>run(async()=>{await loadGraph(true);await suggestions()});
-$('register').onclick=()=>run(async()=>{const a=await api('applications','POST',{name:$('appname').value,path:$('localpath').value||undefined});await applications();$('application').value=a.id;await analyses()});
-$('upload').onclick=()=>run(async()=>{if(!$('zip').files[0])throw Error('Select an approved ZIP');await api('upload','POST',$('zip').files[0]);status('Snapshot uploaded')});
-$('analyze').onclick=()=>run(async()=>{const j=await api('analyze','POST',{});status('Analysis '+j.id+' started; refresh to inspect progress');await analyses()});
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(n=>n.classList.toggle('active',n===b));['architecture','lineage','evidence'].forEach(id=>$(id).hidden=id!==b.dataset.view)});
-async function loadGraph(reset){if($('graphmode').value==='overview'){const d=await api('architecture');nodes=d.nodes.map(n=>({...n,file:n.evidence?.[0]?.file||'configuration',line:n.evidence?.[0]?.line||1,description:Object.entries(n.counts||{}).map(([k,v])=>k+': '+v).join(', '),overview:true}));edges=d.edges.map(e=>({...e,type:e.kind}));for(const e of edges)if(!nodes.some(n=>n.id===e.target))nodes.push({id:e.target,name:e.target,kind:e.target.startsWith('database:')?'database':'external dependency',file:e.evidence?.file||'configuration',line:e.evidence?.line||1,overview:true});offset=null;$('more').disabled=true;$('diagram').textContent=d.mermaid||'';$('graphcount').textContent=d.total+' service groups; '+edges.length+' evidence-backed dependencies. '+d.limitations.join(' ');draw();return}const d=await api('graph','GET',undefined,{offset:reset?0:offset});if(reset){nodes=[];edges=[]}nodes.push(...d.nodes);edges.push(...d.edges);offset=d.next_offset;$('more').disabled=offset===null;$('graphcount').textContent=nodes.length+' of '+d.total+' nodes loaded. Pagination is explicit; no hidden truncation.';draw()}
-$('graphmode').onchange=()=>run(()=>loadGraph(true));
-$('coveragego').onclick=()=>run(async()=>{const d=await api('coverage');$('coverage').replaceChildren();for(const f of d.files)$('coverage').append(el('p',f.path+' ? '+f.state+' ? '+f.bytes+' bytes'));for(const f of d.dead_letters)$('coverage').append(el('p','Failed task: '+f.error));for(const f of d.extractor_coverage)for(const note of f.limitations)$('coverage').append(el('p',f.file+': '+note,'muted'))});
-$('inventorygo').onclick=()=>run(async()=>{const d=await api('sql-inventory');$('inventory').replaceChildren();for(const q of d.queries){const card=el('article',undefined,'finding');card.append(el('h3',q.file+':'+q.line),el('p',q.status+' ? '+q.tables.join(', ')));if(q.metadata_sql){card.append(el('pre',q.metadata_sql));const b=el('button','Investigate this query');b.onclick=()=>{$('sql').value=q.metadata_sql};card.append(b)}for(const note of q.limitations)card.append(el('p',note,'muted'));$('inventory').append(card)}});
+function status(text,tone='idle'){
+  $('status').textContent=text;$('statusbar').dataset.tone=tone;
+  $('state-badge').textContent=({idle:connected?'CONNECTED':'NOT CONNECTED',ready:'READY',warning:'ATTENTION',error:'REQUEST FAILED',working:'WORKING'})[tone]||'CONNECTED';
+}
+function chosen(id){const n=$(id);return n.value?n.selectedOptions[0]?.textContent:''}
+function snapshotReady(){return connected&&Boolean($('application').value&&$('analysis').value)}
+function updateScope(){
+  $('scope-label').textContent=!connected?'No snapshot selected':$('analysis').value?chosen('application')+' · '+chosen('analysis'):$('application').value?chosen('application')+' · no snapshot':$('project').value+' · choose an application';
+}
+function controls(){
+  const app=connected&&Boolean($('application').value), snap=snapshotReady();
+  $('connect').disabled=busy||!$('project').value.trim()||!$('token').value;
+  $('application').disabled=!connected;
+  $('analysis').disabled=!app;
+  for(const id of ['refresh','upload','analyze'])$(id).disabled=busy||!app;
+  $('register').disabled=busy||!connected;
+  for(const id of ['filter','graphmode','coveragego','inventorygo','sql','lineagego','query','search','excerpts'])$(id).disabled=busy||!snap;
+  $('more').disabled=busy||!snap||offset===null;
+  $('coverage-more').hidden=coverageOffset===null;$('coverage-more').disabled=busy||!snap||coverageOffset===null;
+  $('inventory-more').hidden=sqlOffset===null;$('inventory-more').disabled=busy||!snap||sqlOffset===null;
+  for(const b of document.querySelectorAll('[data-snapshot-action]'))b.disabled=busy||!snap;
+  updateScope();
+}
+function placeholder(text){const o=el('option',text);o.value='';return o}
+function clearSelect(id,text){$(id).replaceChildren(placeholder(text))}
+function empty(id,text){$(id).replaceChildren(el('p',text,'empty'))}
+function clearDetails(){
+  const title=el('h2','Node details');title.id='detail-heading';
+  $('details').replaceChildren(el('p','Source evidence','eyebrow'),title,el('p','Select a graph node or a node in the list to inspect source location and extraction method.','empty'));
+}
+function clearSqlResult(){
+  $('sqlresult').replaceChildren(el('p','Result','eyebrow'),el('h2','Outputs and selection conditions'),el('p','Analyze a query to see value sources, filters, joins and unresolved references.','empty'));
+}
+function clearSnapshot(){
+  nodes=[];edges=[];offset=null;coverageOffset=null;sqlOffset=null;
+  $('filter').value='';$('query').value='';$('sql').value='';$('excerpts').checked=false;
+  $('graphmode').value='overview';$('diagram').textContent='No diagram loaded.';
+  $('graphcount').textContent='Select a completed or partial snapshot.';
+  empty('graph','No graph loaded.');$('graphlist').replaceChildren(el('li','No nodes loaded.','hint'));
+  clearDetails();clearSqlResult();$('coverage').replaceChildren();$('inventory').replaceChildren();
+  empty('findings','No search run for this snapshot.');empty('suggestions','Select a snapshot to view recorded hypotheses.');
+}
+function beginScope({identity=false,application=false}={}){
+  // Old scopes may contain source excerpts or review details; discard them
+  // before requesting any new scope and prevent late responses rewriting them.
+  generation++;scopeAbort.abort();scopeAbort=new AbortController();busy=false;
+  clearSnapshot();
+  if(identity){connected=false;clearSelect('application','Select an application');$('appname').value='';$('localpath').value=''}
+  if(identity||application){clearSelect('analysis','Select a snapshot');$('zip').value=''}
+  controls();
+}
+class AccessDenied extends Error{}
+async function api(action,method='GET',body,params={}){
+  const current=generation;
+  const p=new URLSearchParams({application:$('application').value,analysis:$('analysis').value,...params});
+  const r=await fetch('/api/'+encodeURIComponent($('project').value)+'/'+action+'?'+p,{
+    method,credentials:'omit',cache:'no-store',redirect:'error',signal:scopeAbort.signal,
+    headers:{Authorization:'Bearer '+$('token').value,...(body&&!(body instanceof File)?{'Content-Type':'application/json'}:{})},
+    body:body?(body instanceof File?body:JSON.stringify(body)):undefined});
+  const d=await r.json();
+  if(current!==generation)throw new DOMException('Previous scope', 'AbortError');
+  if(r.status===403)throw new AccessDenied('Access denied. Reconnect with a token authorized for this operation.');
+  if(!r.ok)throw Error(d.error||'Request failed');return d;
+}
+async function run(fn){
+  if(busy)return;
+  const current=generation;
+  busy=true;controls();status('Working…','working');
+  try{
+    const result=await fn();
+    if(current===generation)status(result||(snapshotReady()?'Snapshot ready. Source facts and interpretation remain separate.':'Choose an application and a completed or partial snapshot.'),snapshotReady()?(chosen('analysis').endsWith(' · PARTIAL')?'warning':'ready'):'idle');
+  }catch(e){
+    if(current!==generation||e.name==='AbortError')return;
+    if(e instanceof AccessDenied){beginScope({identity:true});status(e.message,'error');return}
+    status(e.message||'Request failed','error');
+  }finally{if(current===generation){busy=false;controls()}}
+}
+async function applications(){
+  const list=await api('applications');
+  clearSelect('application','Select an application');
+  for(const a of list){const o=el('option',a.name);o.value=a.id;$('application').append(o)}
+  connected=true;controls();
+  return list.length?'Project connected. Choose an application.':'Project connected. No applications registered; add approved metadata to begin.';
+}
+async function analyses(preferred=''){
+  const list=await api('analyses');
+  clearSelect('analysis','Select a snapshot');
+  for(const a of list.sort((a,b)=>b.created_at.localeCompare(a.created_at))){
+    const o=el('option',a.created_at.slice(0,19)+' · '+a.status);o.value=a.id;
+    o.disabled=!['COMPLETED','PARTIAL'].includes(a.status);$('analysis').append(o)
+  }
+  const ready=[...$('analysis').options].find(o=>o.value===preferred&&!o.disabled&&o.value)||[...$('analysis').options].find(o=>o.value&&!o.disabled);
+  if(ready){$('analysis').value=ready.value;controls();await loadGraph(true);await suggestions();return 'Snapshot loaded. '+chosen('analysis')+'.'}
+  clearSnapshot();controls();return list.length?'No completed or partial analysis yet. Refresh to check progress.':'No analysis snapshots. Start an analysis for this application.';
+}
+for(const id of ['project','token'])$(id).addEventListener('input',()=>{beginScope({identity:true});status('Connection changed. Connect again to view the authorized project.')});
+$('connect').onclick=()=>{beginScope({identity:true});run(applications)};
+$('application').onchange=()=>{beginScope({application:true});if($('application').value)run(()=>analyses());else status('Choose an application.')};
+$('refresh').onclick=()=>{const selected=$('analysis').value;beginScope({application:true});run(()=>analyses(selected))};
+$('analysis').onchange=()=>{beginScope();if(snapshotReady())run(async()=>{await loadGraph(true);await suggestions();return 'Snapshot loaded. '+chosen('analysis')+'.'});else status('Choose a completed or partial snapshot.')};
+$('register').onclick=()=>run(async()=>{
+  const name=$('appname').value.trim();if(!name)throw Error('Enter an application name.');
+  const a=await api('applications','POST',{name,path:$('localpath').value.trim()||undefined});
+  clearSnapshot();clearSelect('analysis','Select a snapshot');
+  await applications();$('application').value=a.id;$('appname').value='';$('localpath').value='';$('zip').value='';
+  return 'Application registered. '+await analyses();
+});
+$('upload').onclick=()=>run(async()=>{
+  const file=$('zip').files[0];if(!file)throw Error('Select an approved ZIP archive.');
+  await api('upload','POST',file);$('zip').value='';return 'Approved ZIP uploaded. Start an analysis to create a new snapshot.';
+});
+$('analyze').onclick=()=>run(async()=>{
+  const previous=$('analysis').value;const j=await api('analyze','POST',{});
+  await analyses(previous);return 'Analysis '+j.id+' started. Refresh to inspect progress.';
+});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));
+  ['architecture','lineage','evidence'].forEach(id=>$(id).hidden=id!==b.dataset.view);
+});
+async function loadGraph(reset){
+  if($('graphmode').value==='overview'){
+    const d=await api('architecture');
+    if(!d.level){
+      $('graphmode').value='evidence';
+      await loadGraph(true);
+      $('graphcount').textContent='Legacy snapshot: service overview unavailable. '+$('graphcount').textContent;
+      return;
+    }
+    nodes=d.nodes.map(n=>({...n,file:n.evidence?.[0]?.file??null,line:n.evidence?.[0]?.line??null,
+      description:Object.entries(n.counts||{}).map(([k,v])=>k+': '+v).join(', '),overview:true}));
+    edges=d.edges.map(e=>({...e,type:e.kind}));
+    for(const e of edges)if(!nodes.some(n=>n.id===e.target))nodes.push({id:e.target,name:e.target,
+      kind:e.target.startsWith('database:')?'database':'external dependency',file:e.evidence?.file??null,line:e.evidence?.line??null,overview:true});
+    offset=null;$('diagram').textContent=d.mermaid||'No diagram source returned.';
+    $('graphcount').textContent=d.nodes.length+' of '+d.total+' service groups shown · '+edges.length+' evidence-backed dependencies. '+(d.next_offset!=null?'Overview page is bounded. Use detailed evidence for additional source nodes. ':'')+(d.limitations||[]).join(' ');
+    draw();return;
+  }
+  const d=await api('graph','GET',undefined,{offset:reset?0:offset});
+  if(reset){nodes=[];edges=[];$('diagram').textContent='Diagram source is available in service architecture view.'}
+  for(const n of d.nodes)if(!nodes.some(existing=>existing.id===n.id))nodes.push(n);
+  for(const e of d.edges)if(!edges.some(existing=>existing.source===e.source&&existing.target===e.target&&existing.type===e.type))edges.push(e);
+  offset=d.next_offset??null;$('graphcount').textContent=nodes.length+' of '+d.total+' nodes loaded. Pagination is explicit.';
+  draw();
+}
+$('graphmode').onchange=()=>{clearDetails();empty('graph','Loading the selected graph view…');$('graphlist').replaceChildren();offset=null;run(()=>loadGraph(true))};
+
+async function coverage(reset){
+  const page=reset?0:coverageOffset;
+  const d=await api('coverage','GET',undefined,{offset:page});
+  if(reset)$('coverage').replaceChildren();
+  $('coverage').append(el('p','Coverage page · starting record '+(page+1),'muted'));
+  for(const f of d.files||[])$('coverage').append(el('p',f.path+' · '+f.state+' · '+f.bytes+' bytes'));
+  if(reset)for(const f of d.dead_letters||[])$('coverage').append(el('p','Failed task: '+f.error));
+  for(const f of d.extractor_coverage||[])for(const note of f.limitations||[])$('coverage').append(el('p',f.file+': '+note,'muted'));
+  if(reset)for(const note of d.limitations||[])$('coverage').append(el('p',note,'muted'));
+  if(!(d.files||[]).length)$('coverage').append(el('p','No further coverage files returned.','empty'));
+  coverageOffset=d.next_offset??null;
+}
+$('coveragego').onclick=()=>run(()=>coverage(true));$('coverage-more').onclick=()=>run(()=>coverage(false));
+async function inventory(reset){
+  const d=await api('sql-inventory','GET',undefined,{offset:reset?0:sqlOffset});
+  if(reset)$('inventory').replaceChildren();
+  for(const q of d.queries){const card=el('article',undefined,'finding');
+    card.append(el('h3',q.file+':'+q.line),el('p',q.status+' · '+q.tables.join(', ')));
+    if(q.metadata_sql){card.append(el('pre',q.metadata_sql));const b=el('button','Investigate this query');b.dataset.snapshotAction='';b.onclick=()=>{$('sql').value=q.metadata_sql;$('sql').focus()};card.append(b)}
+    for(const note of q.limitations)card.append(el('p',note,'muted'));$('inventory').append(card);
+  }
+  if(!d.queries.length)$('inventory').append(el('p','No further indexed SQL queries returned.','empty'));
+  sqlOffset=d.next_offset??null;
+}
+$('inventorygo').onclick=()=>run(()=>inventory(true));$('inventory-more').onclick=()=>run(()=>inventory(false));
 $('more').onclick=()=>run(()=>loadGraph(false));$('filter').oninput=draw;
-function draw(){const ns='http://www.w3.org/2000/svg';const svg=document.createElementNS(ns,'svg');const visible=nodes.filter(n=>JSON.stringify([n.name,n.kind,n.service]).toLowerCase().includes($('filter').value.toLowerCase()));const groups=new Map();const levels=new Map(visible.map(n=>[n.id,0]));const counts=new Map(visible.map(n=>[n.id,0]));for(const e of edges)if(counts.has(e.source)&&counts.has(e.target)&&e.source!==e.target)counts.set(e.target,counts.get(e.target)+1);const queue=[...counts].filter(([id,n])=>n===0).map(([id])=>id);for(let at=0;at<queue.length;at++){const id=queue[at];for(const e of edges)if(e.source===id&&counts.has(e.target)&&e.target!==id){levels.set(e.target,Math.max(levels.get(e.target),levels.get(id)+1));counts.set(e.target,counts.get(e.target)-1);if(counts.get(e.target)===0)queue.push(e.target)}}for(const n of visible){const key=(n.overview?'Dependency layer '+levels.get(n.id):(n.service||n.file.split('/')[0]||'Application'));if(!groups.has(key))groups.set(key,[]);groups.get(key).push(n)}const positions=new Map();let x=20,maxHeight=200;for(const [name,group] of groups){const t=document.createElementNS(ns,'text');t.setAttribute('x',x);t.setAttribute('y',25);t.textContent=name.slice(0,35);svg.append(t);group.sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name));let y=50;for(const n of group){positions.set(n.id,{x,y});y+=76}maxHeight=Math.max(maxHeight,y);x+=290}svg.setAttribute('width',Math.max(900,x));svg.setAttribute('height',maxHeight);for(const e of edges){const a=positions.get(e.source),b=positions.get(e.target);if(!a||!b)continue;const p=document.createElementNS(ns,'path');p.setAttribute('d',`M${a.x+125},${a.y+28} C${a.x+260},${a.y+28} ${b.x-20},${b.y+28} ${b.x+125},${b.y+28}`);p.setAttribute('stroke',e.type==='CO_LOCATED'?'#273b49':'#408775');p.setAttribute('fill','none');if(e.type==='CO_LOCATED')p.setAttribute('stroke-dasharray','4 5');svg.prepend(p)}for(const n of visible){const {x,y}=positions.get(n.id);const g=document.createElementNS(ns,'g');g.style.cursor='pointer';g.setAttribute('tabindex','0');g.setAttribute('role','button');g.setAttribute('aria-label',n.name);const r=document.createElementNS(ns,'rect');for(const [k,v] of Object.entries({x,y,width:250,height:58,rx:8,fill:'#173244',stroke:'#52796e'}))r.setAttribute(k,v);const t=document.createElementNS(ns,'text');t.setAttribute('x',x+12);t.setAttribute('y',y+23);t.textContent=n.name.slice(0,31);const k=document.createElementNS(ns,'text');k.setAttribute('x',x+12);k.setAttribute('y',y+44);k.setAttribute('opacity','.65');k.textContent=n.kind;g.append(r,t,k);g.onclick=()=>detail(n);g.onkeydown=e=>{if(e.key==='Enter')detail(n)};svg.append(g)}$('graph').replaceChildren(svg)}
-function detail(n){$('details').replaceChildren(el('h2',n.name),el('p',n.kind+' · '+n.file+':'+n.line),el('p',n.description||'Business meaning has not been established.'),el('p','Evidence '+n.id+' · '+n.extractor,'muted'));if(n.overview){const b=el('button','Explore detailed evidence');b.onclick=()=>{$('graphmode').value='evidence';$('filter').value=n.kind==='service'?n.name:'';run(()=>loadGraph(true))};$('details').append(b);return}const b=el('button','Expand recorded neighbors');b.onclick=()=>run(async()=>{const d=await api('graph','GET',undefined,{focus:n.id});for(const node of d.nodes)if(!nodes.some(i=>i.id===node.id))nodes.push(node);edges.push(...d.edges);draw()});$('details').append(b)}
-$('search').onclick=()=>run(async()=>{const d=await api('search','GET',undefined,{q:$('query').value,excerpts:$('excerpts').checked});$('findings').replaceChildren(el('p',d.summary),el('p',d.limitations.join(' '),'muted'));for(const n of d.findings){const div=el('article',undefined,'finding');div.append(el('span',n.kind,'tag'),el('h3',n.name),el('p',n.description||'Meaning unresolved'),el('code',n.file+':'+n.line+' · '+n.id),el('p','Retrieved via '+n.retrieval.map(r=>r.channel).join(', '),'muted'));if(n.excerpt)div.append(el('pre',n.excerpt));$('findings').append(div)}});
-async function suggestions(){const list=await api('suggestions');$('suggestions').replaceChildren();if(!list.length)$('suggestions').append(el('p','No AI hypotheses recorded for this snapshot.','muted'));for(const s of list){const div=el('article',undefined,'finding');div.append(el('span',s.status,'tag'),el('h3',s.subject),el('p',s.meaning),el('p','Evidence: '+s.evidence_ids.join(', '),'muted'));if(s.alternatives)div.append(el('p','Alternatives: '+JSON.stringify(s.alternatives)));if(s.status==='PROPOSED'){const correction=el('input');correction.placeholder='Optional corrected meaning';div.append(correction);for(const decision of ['ACCEPTED','REJECTED']){const b=el('button',decision==='ACCEPTED'?'Accept interpretation':'Reject');b.onclick=()=>run(async()=>{await api('review','POST',{id:s.id,decision,correction:correction.value||undefined});await suggestions()});div.append(b)}}$('suggestions').append(div)}}
-$('lineagego').onclick=()=>run(async()=>{const d=await api('lineage','POST',{sql:$('sql').value});const out=$('sqlresult');out.replaceChildren(el('h2','Value sources'));for(const l of d.value_lineage||[])out.append(el('p',l.output+' ← '+(l.sources.join(', ')||'unresolved')+' · '+l.status));out.append(el('h2','Selection conditions'));for(const c of d.predicate_dependencies||[])out.append(el('p',c.kind+': '+c.expression),el('small','Depends on '+c.fields.join(', ')));out.append(el('h2','Limitations'));for(const l of d.limitations)out.append(el('p',l,'muted'))});
-</script></body></html>
+function draw(){
+  const ns='http://www.w3.org/2000/svg',visible=nodes.filter(n=>JSON.stringify([n.name,n.kind,n.service]).toLowerCase().includes($('filter').value.toLowerCase()));
+  const list=$('graphlist');list.replaceChildren();
+  for(const n of visible){const li=el('li'),button=el('button');button.dataset.snapshotAction='';button.append(el('span',n.name),el('span',n.kind,'node-kind'));button.onclick=()=>detail(n);li.append(button);list.append(li)}
+  if(!visible.length){empty('graph',nodes.length?'No nodes match the current filter.':'No nodes returned for this snapshot.');list.append(el('li','No matching nodes.','hint'));controls();return}
+  const svg=document.createElementNS(ns,'svg'),groups=new Map(),levels=new Map(visible.map(n=>[n.id,0])),counts=new Map(visible.map(n=>[n.id,0]));
+  for(const e of edges)if(counts.has(e.source)&&counts.has(e.target)&&e.source!==e.target)counts.set(e.target,counts.get(e.target)+1);
+  const queue=[...counts].filter(([id,n])=>n===0).map(([id])=>id);
+  for(let at=0;at<queue.length;at++){const id=queue[at];for(const e of edges)if(e.source===id&&counts.has(e.target)&&e.target!==id){levels.set(e.target,Math.max(levels.get(e.target),levels.get(id)+1));counts.set(e.target,counts.get(e.target)-1);if(counts.get(e.target)===0)queue.push(e.target)}}
+  for(const n of visible){const key=n.overview?'Dependency layer '+levels.get(n.id):(n.service||n.file?.split('/')[0]||'Application');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(n)}
+  const positions=new Map();let x=20,maxHeight=180;
+  for(const [name,group] of groups){const t=document.createElementNS(ns,'text');t.setAttribute('x',x);t.setAttribute('y',25);t.textContent=name.slice(0,35);svg.append(t);group.sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name));let y=46;for(const n of group){positions.set(n.id,{x,y});y+=72}maxHeight=Math.max(maxHeight,y);x+=280}
+  svg.setAttribute('width',Math.max(300,x));svg.setAttribute('height',maxHeight);svg.setAttribute('aria-label','Application relationships. An equivalent node list is available below.');
+  for(const e of edges){const a=positions.get(e.source),b=positions.get(e.target);if(!a||!b)continue;const p=document.createElementNS(ns,'path');p.setAttribute('d',`M${a.x+120},${a.y+28} C${a.x+260},${a.y+28} ${b.x-20},${b.y+28} ${b.x+120},${b.y+28}`);p.setAttribute('stroke',e.type==='CO_LOCATED'?'#71827a':'#4b826f');p.setAttribute('fill','none');if(e.type==='CO_LOCATED')p.setAttribute('stroke-dasharray','4 5');svg.prepend(p)}
+  for(const n of visible){const {x,y}=positions.get(n.id),g=document.createElementNS(ns,'g');g.style.cursor='pointer';g.setAttribute('tabindex','0');g.setAttribute('role','button');g.setAttribute('aria-label',n.name+' · '+n.kind);const r=document.createElementNS(ns,'rect');for(const [k,v] of Object.entries({x,y,width:240,height:56,rx:8,fill:'#f7f4ec',stroke:'#4b7c6c'}))r.setAttribute(k,v);
+    const t=document.createElementNS(ns,'text');t.setAttribute('x',x+12);t.setAttribute('y',y+22);t.textContent=n.name.slice(0,30);
+    const k=document.createElementNS(ns,'text');k.setAttribute('x',x+12);k.setAttribute('y',y+43);k.setAttribute('opacity','.85');k.textContent=n.kind;
+    g.append(r,t,k);g.onclick=()=>detail(n);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();detail(n)}};svg.append(g);
+  }
+  $('graph').replaceChildren(svg);controls();
+}
+function detail(n){
+  if(!snapshotReady()||busy)return;
+  const title=el('h2',n.name);title.id='detail-heading';
+  const location=n.file?n.file+(n.line!=null?':'+n.line:''):'Source location not returned';
+  $('details').replaceChildren(el('p','Source evidence','eyebrow'),title,el('span',n.kind,'tag'),el('p',location),el('p',n.description||'Business meaning has not been established.'),el('p',(n.overview?'Relationship group ':'Evidence ')+n.id+(n.extractor?' · '+n.extractor:''),'muted'));
+  if(n.overview){
+    const b=el('button','Explore detailed evidence');b.dataset.snapshotAction='';
+    b.onclick=()=>{$('graphmode').value='evidence';$('filter').value=n.kind==='service'?n.name:'';clearDetails();run(()=>loadGraph(true))};$('details').append(b);
+  }else{
+    const b=el('button','Expand recorded neighbors');b.dataset.snapshotAction='';
+    b.onclick=()=>run(async()=>{const d=await api('graph','GET',undefined,{focus:n.id});for(const node of d.nodes)if(!nodes.some(i=>i.id===node.id))nodes.push(node);for(const e of d.edges)if(!edges.some(i=>i.source===e.source&&i.target===e.target&&i.type===e.type))edges.push(e);draw()});$('details').append(b);
+  }
+  $('details').focus();controls();
+}
+$('search').onclick=()=>run(async()=>{
+  const q=$('query').value.trim();if(!q)throw Error('Enter a search term.');
+  const d=await api('search','GET',undefined,{q,excerpts:$('excerpts').checked});
+  $('findings').replaceChildren(el('p',d.summary),el('p',d.limitations.join(' '),'muted'));
+  for(const n of d.findings){const div=el('article',undefined,'finding');div.append(el('span',n.kind,'tag'),el('h3',n.name),el('p',n.description||'Meaning unresolved'),el('code',n.file+':'+n.line+' · '+n.id),el('p','Retrieved via '+n.retrieval.map(r=>r.channel).join(', '),'muted'));if(n.excerpt)div.append(el('pre',n.excerpt));$('findings').append(div)}
+  if(!d.findings.length)$('findings').append(el('p','No matching evidence returned. Try a related term.','empty'));
+});
+async function suggestions(){
+  const list=await api('suggestions');$('suggestions').replaceChildren();
+  if(!list.length)empty('suggestions','No AI hypotheses recorded for this snapshot.');
+  for(const s of list){const div=el('article',undefined,'finding');div.append(el('span',s.status,'tag'),el('h3',s.subject),el('p',s.meaning),el('p','Evidence: '+s.evidence_ids.join(', '),'muted'));if(s.alternatives)div.append(el('p','Alternatives: '+JSON.stringify(s.alternatives)));
+    if(s.status==='PROPOSED'){const label=el('label','Optional corrected meaning'),correction=el('input');label.append(correction);div.append(label);
+      for(const decision of ['ACCEPTED','REJECTED']){const b=el('button',decision==='ACCEPTED'?'Accept interpretation':'Reject');b.dataset.snapshotAction='';b.onclick=()=>run(async()=>{await api('review','POST',{id:s.id,decision,correction:correction.value||undefined});await suggestions();return 'Review decision recorded.'});div.append(b)}
+    }$('suggestions').append(div)
+  }
+}
+$('lineagego').onclick=()=>run(async()=>{
+  const sql=$('sql').value.trim();if(!sql)throw Error('Enter a static SQL query.');
+  const d=await api('lineage','POST',{sql}),out=$('sqlresult');out.replaceChildren(el('p','Result','eyebrow'),el('h2','Value sources'));
+  for(const l of d.value_lineage||[])out.append(el('p',l.output+' ← '+(l.sources.join(', ')||'unresolved')+' · '+l.status));
+  if(!(d.value_lineage||[]).length)out.append(el('p','No value sources resolved.','muted'));
+  out.append(el('h2','Selection conditions','result-section'));for(const c of d.predicate_dependencies||[])out.append(el('p',c.kind+': '+c.expression),el('small','Depends on '+c.fields.join(', ')));
+  out.append(el('h2','Limitations','result-section'));for(const l of d.limitations)out.append(el('p',l,'muted'));
+});
+controls();
+</script>
+</body></html>
