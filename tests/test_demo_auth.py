@@ -13,7 +13,7 @@ from diamond_mcp.engine import Engine, Config
 from diamond_mcp.hosted import configure
 from diamond_mcp.server import create_server
 from diamond_mcp.web import create_web
-from test_http_auth import launch, free_port
+from test_http_auth import launch, reserve_listener
 
 
 @pytest.mark.parametrize("token", ["", "short", "x"*31, "x"*257, "space "*8])
@@ -52,36 +52,33 @@ def test_demo_token_never_grants_review_or_operate():
 
 
 def test_real_demo_http_mcp_and_viewer_are_protected(tmp_path):
-    port = free_port()
-    resource = f"http://127.0.0.1:{port}/mcp"
-    secret = secrets.token_urlsafe(32)
-    verifier = DemoTokenVerifier(secret, resource, "demo")
-    engine = Engine(Config(tmp_path / "state", shared=True))
-    app = create_web(engine, create_server(engine, verifier=verifier), verifier)
-    server, thread = launch(app, port)
-    base = f"http://127.0.0.1:{port}"
-    async def scenario():
-        async with httpx2.AsyncClient() as http:
-            for headers in [{}, {"Authorization":"Bearer wrong"}]:
-                result = await http.post(resource, headers=headers, json={})
-                assert result.status_code == 401
-                assert "resource_metadata" not in result.headers.get("www-authenticate", "")
-                assert (await http.get(base + "/api/demo/applications", headers=headers)).status_code == 403
-            assert (await http.get(base + "/.well-known/oauth-protected-resource/mcp")).status_code == 404
-        async with httpx2.AsyncClient(headers={"Authorization":"Bearer " + secret}) as http:
-            async with streamable_http_client(resource, http_client=http) as (read, write):
-                async with ClientSession(read, write) as session:
-                    info = await session.initialize()
-                    assert info.server_info.name == "OriginSpan Discovery"
-                    result = await session.call_tool("register_application", {"project_id":"demo", "name":"Demo"})
-                    assert payload(result)["status"] == "OK"
-                    result = await session.call_tool("list_applications", {"project_id":"other"})
-                    assert payload(result)["status"] == "DENIED"
-            assert (await http.get(base + "/api/demo/applications")).status_code == 200
-            assert (await http.get(base + "/ops/metrics")).status_code == 403
-            assert (await http.post(base + "/api/demo/review", params={"application":"none"}, json={"id":"none", "decision":"ACCEPTED"})).status_code == 403
-    try:
-        asyncio.run(scenario())
-    finally:
-        server.should_exit = True
-        thread.join(5)
+    with reserve_listener() as sock:
+        port = sock.getsockname()[1]
+        resource = f"http://127.0.0.1:{port}/mcp"
+        secret = secrets.token_urlsafe(32)
+        verifier = DemoTokenVerifier(secret, resource, "demo")
+        engine = Engine(Config(tmp_path / "state", shared=True))
+        app = create_web(engine, create_server(engine, verifier=verifier), verifier)
+        base = f"http://127.0.0.1:{port}"
+        async def scenario():
+            async with httpx2.AsyncClient() as http:
+                for headers in [{}, {"Authorization":"Bearer wrong"}]:
+                    result = await http.post(resource, headers=headers, json={})
+                    assert result.status_code == 401
+                    assert "resource_metadata" not in result.headers.get("www-authenticate", "")
+                    assert (await http.get(base + "/api/demo/applications", headers=headers)).status_code == 403
+                assert (await http.get(base + "/.well-known/oauth-protected-resource/mcp")).status_code == 404
+            async with httpx2.AsyncClient(headers={"Authorization":"Bearer " + secret}) as http:
+                async with streamable_http_client(resource, http_client=http) as (read, write):
+                    async with ClientSession(read, write) as session:
+                        info = await session.initialize()
+                        assert info.server_info.name == "OriginSpan Discovery"
+                        result = await session.call_tool("register_application", {"project_id":"demo", "name":"Demo"})
+                        assert payload(result)["status"] == "OK"
+                        result = await session.call_tool("list_applications", {"project_id":"other"})
+                        assert payload(result)["status"] == "DENIED"
+                assert (await http.get(base + "/api/demo/applications")).status_code == 200
+                assert (await http.get(base + "/ops/metrics")).status_code == 403
+                assert (await http.post(base + "/api/demo/review", params={"application":"none"}, json={"id":"none", "decision":"ACCEPTED"})).status_code == 403
+        with launch(app, sock):
+            asyncio.run(scenario())

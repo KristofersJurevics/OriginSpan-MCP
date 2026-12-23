@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import pytest
-from diamond_mcp.discovery_facts import extract_facts, deployment_facts, yaml_documents
+from diamond_mcp.discovery_facts import extract_facts, deployment_facts, yaml_documents, evidence_for_facts
 from diamond_mcp.discovery_dossier import resolve_jpql
 from diamond_mcp.engine import Config, Actor
 from diamond_mcp.service import DiscoveryService
@@ -173,3 +173,76 @@ def test_old_snapshots_surface_reanalysis_requirement(tmp_path,monkeypatch):
     dossier=engine.complete_discovery(actor,'p',app,job)
     assert dossier['coverage']['facts']==0
     assert any('reanalyzed' in value for value in dossier['limitations'])
+
+
+def test_python_sync_and_async_function_field_provenance():
+    source = (
+        'raise RuntimeError("NEVER EXECUTE")\n'
+        'default_amount = defaults["amount"]\n'
+        'def sync_bill(record, labels):\n'
+        '    scaled_sync = record["amount"] * 100\n'
+        '    record["tier"] = labels.get(record["amount"])\n'
+        '    note = {"amount": "PRIVATE_SYNC_VALUE"}\n'
+        '    return scaled_sync, note\n'
+        'async def async_bill(record, labels):\n'
+        '    scaled_async = record["amount"] * 1000\n'
+        '    record["tier"] = labels.get(record["amount"])\n'
+        '    digest = bcrypt.hashpw(record["amount"], bcrypt.gensalt())\n'
+        '    note = {"amount": "PRIVATE_ASYNC_VALUE"}\n'
+        '    async def inner_async_format(item):\n'
+        '        label = item["amount"] + " USD"\n'
+        '        return label\n'
+        '    return scaled_async, digest, note, inner_async_format\n'
+    )
+
+    facts = extract_facts(source, 'billing.py')
+    serialized = json.dumps(facts)
+    assert 'PRIVATE_SYNC_VALUE' not in serialized
+    assert 'PRIVATE_ASYNC_VALUE' not in serialized
+
+    amount_usages = [
+        (f['function'], f['line'], f['role'], f['file'])
+        for f in facts
+        if f['kind'] == 'field_usage' and f['name'] == 'amount'
+    ]
+    assert (None, 2, 'read', 'billing.py') in amount_usages
+    assert ('sync_bill', 4, 'read', 'billing.py') in amount_usages
+    assert ('sync_bill', 5, 'read', 'billing.py') in amount_usages
+    assert ('sync_bill', 6, 'dictionary_key', 'billing.py') in amount_usages
+    assert ('async_bill', 9, 'read', 'billing.py') in amount_usages
+    assert ('async_bill', 10, 'read', 'billing.py') in amount_usages
+    assert ('async_bill', 11, 'read', 'billing.py') in amount_usages
+    assert ('async_bill', 12, 'dictionary_key', 'billing.py') in amount_usages
+    assert ('inner_async_format', 14, 'read', 'billing.py') in amount_usages
+
+    assignments = {
+        (f['function'], f['line'], f['output']): (f['inputs'], f['operation'])
+        for f in facts
+        if f['kind'] == 'field_assignment'
+    }
+    assert assignments[(None, 2, 'default_amount')] == (['amount'], 'source_assignment')
+    assert assignments[('sync_bill', 4, 'scaled_sync')] == (['amount'], 'source_assignment')
+    assert assignments[('async_bill', 9, 'scaled_async')] == (['amount'], 'source_assignment')
+    assert assignments[('inner_async_format', 14, 'label')] == (['amount'], 'concatenation')
+
+    transformations = [
+        (f['name'], f['function'], f['line'], f.get('factor'), f.get('lookup'), f.get('operation'))
+        for f in facts
+        if f['kind'] == 'transformation'
+    ]
+    assert ('numeric_scaling', 'sync_bill', 4, 100, None, 'Mult') in transformations
+    assert ('lookup_enrichment', 'sync_bill', 5, None, 'labels', None) in transformations
+    assert ('numeric_scaling', 'async_bill', 9, 1000, None, 'Mult') in transformations
+    assert ('lookup_enrichment', 'async_bill', 10, None, 'labels', None) in transformations
+    assert ('password_hashing', 'async_bill', 11, None, None, 'bcrypt.hashpw') in transformations
+
+    evidence = evidence_for_facts(facts)
+    scaling_evidence = [
+        e for e in evidence
+        if e['kind'] == 'transformation' and e['name'] == 'numeric_scaling'
+    ]
+    assert {(e['function'], e['line']) for e in scaling_evidence} == {
+        ('sync_bill', 4),
+        ('async_bill', 9),
+    }
+    assert len({e['id'] for e in scaling_evidence}) == 2
