@@ -21,12 +21,12 @@ The MCP evidence server itself does not require a reasoning model. An AI client 
 
 ## Installation
 
-The existing published rc2 Windows x64 / Python 3.13 offline bundle is available from [GitHub Releases](https://github.com/kunaldrafts25/OriginSpan-MCP/releases). It includes dependency wheels, an installer, checksums and verification instructions. Python, model weights and llama.cpp binaries are separate prerequisites.
+The existing published rc2 Windows x64 / Python 3.13 offline bundle is available from [v0.5.2rc2 GitHub release](https://github.com/kunaldrafts25/OriginSpan-MCP/releases/tag/v0.5.2rc2). It includes dependency wheels, an installer, checksums and verification instructions. Python, model weights and llama.cpp binaries are separate prerequisites.
 
-Install the current public pilot prerelease from [PyPI](https://pypi.org/project/originspan-mcp/). For reproducible deployments, pin the exact listed release version:
+Install the current public pilot prerelease from [PyPI](https://pypi.org/project/originspan-mcp/). For reproducible deployments, pin an exact listed release version. Here is a known published example; consult the registry history for newer versions:
 
 ```console
-python -m pip install --pre originspan-mcp
+python -m pip install originspan-mcp==0.5.2rc4
 originspan --help
 ```
 

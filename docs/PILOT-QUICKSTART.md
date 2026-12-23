@@ -1,10 +1,10 @@
 # OriginSpan Windows pilot installation
 
-Published pilot: **0.5.2rc2**. Source candidate **0.5.2rc3** is not a published download; use the exact verified release manifest. Target: **Windows x64, CPython 3.13**. This is a pilot prerelease, not enterprise production certification. macOS, Linux dependency bundles and shared inference are not included in this Windows installer.
+This guide covers the separate **0.5.2rc2 Windows offline bundle**. Python wheel prereleases are published independently and can have newer versions; see [PyPI release history](https://pypi.org/project/originspan-mcp/#history). Use the exact verified Windows release manifest. Target: **Windows x64, CPython 3.13**. This is a pilot prerelease, not enterprise production certification. macOS, Linux dependency bundles and shared inference are not included in this Windows installer.
 
 ## 1. Download and verify
 
-Download the Windows ZIP and `SHA256SUMS.txt` from the same trusted GitHub release. Compare the ZIP using `Get-FileHash -Algorithm SHA256`, then extract it. Do not run installers from untrusted forks. Checksums detect corruption; they are not code-signing or publisher identity verification.
+Download the Windows ZIP and `SHA256SUMS.txt` from the [v0.5.2rc2 GitHub release](https://github.com/kunaldrafts25/OriginSpan-MCP/releases/tag/v0.5.2rc2). Use its Windows asset, not a wheel-only prerelease. Compare the ZIP using `Get-FileHash -Algorithm SHA256`, then extract it. Do not run installers from untrusted forks. Checksums detect corruption; they are not code-signing or publisher identity verification.
 
 Install an approved 64-bit Python 3.13 first. The release bundles Python package dependencies but does not include the Python installer, model weights or llama.cpp binaries. Do not copy another machine's virtual environment or state database.
 
@@ -94,4 +94,4 @@ Report issues with version, OS/Python, sanitized error and receipt source commit
 
 ## Package registry publishing
 
-The public distribution repository is https://github.com/kunaldrafts25/OriginSpan-MCP. The pilot wheel is now available on [PyPI](https://pypi.org/project/originspan-mcp/0.5.2rc2/) (published November 4, 2026, with Trusted Publishing provenance). The Windows offline ZIP remains separate and does not bundle local model/runtime assets. See [PyPI publishing](PYPI-PUBLISHING.md) for historical setup and authorized future release maintenance.
+The public distribution repository is https://github.com/kunaldrafts25/OriginSpan-MCP. The independently verified [0.5.2rc4 Python wheel](https://pypi.org/project/originspan-mcp/0.5.2rc4/) is a published pilot. Consult the [official registry history](https://pypi.org/project/originspan-mcp/#history) for newer wheel releases. The wheel does not replace or upgrade this Windows offline ZIP, and neither distribution bundles local model/runtime assets. See [PyPI publishing](PYPI-PUBLISHING.md) for authorized release maintenance.

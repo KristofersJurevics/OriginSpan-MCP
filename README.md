@@ -4,8 +4,8 @@
 
 Explore what an application does, what talks to what, where fields appear, and how SQL transforms them. OriginSpan brings source references, recorded relationships and visible gaps to the investigation.
 
-[![PyPI](https://img.shields.io/badge/PyPI-0.5.2rc3-3776AB)](https://pypi.org/project/originspan-mcp/0.5.2rc3/)
-[![Release](https://img.shields.io/badge/Pilot_release-v0.5.2rc3-008080)](https://github.com/kunaldrafts25/OriginSpan-MCP/releases/tag/v0.5.2rc3)
+[![PyPI](https://img.shields.io/badge/PyPI-releases-3776AB)](https://pypi.org/project/originspan-mcp/#history)
+[![Release](https://img.shields.io/badge/Pilot_releases-available-008080)](https://github.com/kunaldrafts25/OriginSpan-MCP/releases)
 [![Container](https://img.shields.io/badge/GHCR-container-2496ED)](https://github.com/users/kunaldrafts25/packages/container/package/originspan-mcp)
 [![Checks](https://github.com/kunaldrafts25/OriginSpan-MCP/actions/workflows/test.yml/badge.svg)](https://github.com/kunaldrafts25/OriginSpan-MCP/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-Apache--2.0-green)](LICENSE)
@@ -14,7 +14,7 @@ Explore what an application does, what talks to what, where fields appear, and h
 
 Use it with **Copilot or another MCP client**, or generate reports through the **optional local-model workflow**. The MCP evidence server itself does not require a model subscription.
 
-**Status: Alpha / pilot prerelease.** The [verified Python wheel 0.5.2rc3](https://pypi.org/project/originspan-mcp/0.5.2rc3/) is published with [signed build provenance](https://github.com/kunaldrafts25/OriginSpan-MCP/attestations/85804933). Development source `0.5.2rc4` is a candidate, not a published package. The separate Windows offline bundle and container examples remain at `0.5.2rc2`. See the [rc3 notes](docs/release-v0.5.2rc3.md) for qualification limits. Business accuracy and production capacity still require qualification.
+**Status: Alpha / pilot prerelease.** The independently [verified 0.5.2rc4 Python wheel](https://pypi.org/project/originspan-mcp/0.5.2rc4/) is published with [signed build provenance](https://github.com/kunaldrafts25/OriginSpan-MCP/attestations/85845040). See the [official PyPI history](https://pypi.org/project/originspan-mcp/#history) for newer published wheels; source metadata alone does not establish publication. The Windows offline bundle and historical container example below are pinned separately to `0.5.2rc2`. See the [rc4 notes](docs/release-v0.5.2rc4.md) for qualification limits. Business accuracy and production capacity still require qualification.
 
 [Get started](#pick-your-route) · [See the evidence](#the-numbers-with-their-context) · [Explore the docs](#keep-exploring)
 
@@ -51,10 +51,10 @@ The index persists between questions. One user prompt can orchestrate several bo
 
 ### Python
 
-Use Python **3.12 or newer**, preferably in a virtual environment:
+Use Python **3.12 or newer**, preferably in a virtual environment. This example pins a known published wheel; check [PyPI release history](https://pypi.org/project/originspan-mcp/#history) before choosing another exact version:
 
 ```console
-python -m pip install originspan-mcp==0.5.2rc3
+python -m pip install originspan-mcp==0.5.2rc4
 originspan --help
 ```
 
@@ -173,7 +173,8 @@ See [project activity metrics](docs/PROJECT_ACTIVITY.md) for the meaning and lim
 | [Local reasoning](docs/offline-discovery.md) | Model provisioning, profiles, reports and resume |
 | [Container package](docs/CONTAINER-PACKAGE.md) | Docker, persistent state and supported scope |
 | [Architecture](docs/architecture.md) | Engine and evidence model |
-| [Published rc2 notes](docs/release-v0.5.2rc2.md) · [Published rc3 notes](docs/release-v0.5.2rc3.md) | Shipped features and qualification limits |
+| [Wheel publication](docs/PYPI-PUBLISHING.md) | Maintainer-approved prerelease process and verification |
+| [Published rc2 notes](docs/release-v0.5.2rc2.md) · [Published rc3 notes](docs/release-v0.5.2rc3.md) · [Published rc4 notes](docs/release-v0.5.2rc4.md) | Shipped features and qualification limits |
 | [Issues](https://github.com/kunaldrafts25/OriginSpan-MCP/issues) | Bugs, reproducible examples and ideas |
 
 Good issue reports include the version, language/framework, sanitized source pattern, expected evidence and actual result. A tiny reproducible example beats a mystery screenshot.
