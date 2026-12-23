@@ -89,3 +89,14 @@ executed outcome files override them for Codanna. Other competitors require thei
 own isolated runtimes/services or approved language-server setups; they remain
 unmeasured, not scored as failures. The broader comparative release gate remains
 open. See release-status.md for additional qualifications.
+
+
+## Portable source path regression
+
+A synthetic nested source tree with spaces and Unicode uses stable logical
+paths relative to the approved root, preserving file names with forward
+slashes. The regression requires the analysis to complete and both Python
+files to be indexed; a still-running analysis is not counted as a pass.
+Linux local qualification passed. Windows is included in the next CI gate;
+macOS is not currently in the matrix and remains unqualified. No trusted-root
+or link-handling behavior is changed.
